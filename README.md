@@ -13,8 +13,10 @@ Lirik Spotify yang jalan per baris di CarPlay, lewat Live Activity iOS 26. Buat 
 ## 1. Build
 
 1. Taruh isi folder ini di repo GitHub, branch `main`.
-2. Buka tab **Actions**, tunggu **Build IPA** sampai salah satu job-nya centang hijau.
-3. Buka hasil build itu, download salah satu **LirikMobil-...** di bagian Artifacts, lalu extract. Isinya `LirikMobil.ipa`.
+2. Buka tab **Actions**, tunggu **Build IPA** sampai centang hijau.
+3. Buka hasil build itu, download **LirikMobil** di bagian Artifacts, lalu extract. Isinya `LirikMobil.ipa`.
+
+Kalau GitHub Actions nggak bisa jalan, sambungin repo ini ke [Codemagic](https://codemagic.io) (pakai `codemagic.yaml`) dan download `LirikMobil.ipa` dari hasil build-nya.
 
 Repo public bisa build gratis tanpa batas. Repo private motong jatah menit Actions akun lu. Nggak ada data rahasia di kode ini.
 
