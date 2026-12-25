@@ -1,0 +1,50 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Test lyric sync
+        run: swift test --package-path LirikCore
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen
+
+      # Unsigned on purpose: Sideloadly signs it with your own Apple ID.
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project LirikMobil.xcodeproj \
+            -scheme LirikMobil \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+
+      - name: Package IPA
+        run: |
+          app=build/Build/Products/Release-iphoneos/LirikMobil.app
+          test -d "$app/PlugIns/LirikWidget.appex"
+          mkdir Payload
+          cp -R "$app" Payload/
+          zip -qry LirikMobil.ipa Payload
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: LirikMobil
+          path: LirikMobil.ipa
+          if-no-files-found: error

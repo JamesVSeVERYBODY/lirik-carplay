@@ -1,1 +1,63 @@
-# lirik-carplay
+# Lirik Mobil
+
+Lirik Spotify yang jalan per baris di CarPlay, lewat Live Activity iOS 26. Buat dipakai sendiri.
+
+**Yang nyetir jangan baca lirik. Biar penumpang aja.**
+
+## Yang dibutuhin
+
+- iPhone dengan iOS 26 ke atas, dan mobil yang ada CarPlay
+- Spotify Premium
+- Akun GitHub (buat build) dan laptop Windows (buat pasang)
+
+## 1. Build
+
+1. Taruh isi folder ini di repo GitHub, branch `main`.
+2. Buka tab **Actions**, tunggu **Build IPA** sampai centang hijau.
+3. Buka hasil build itu, download **LirikMobil** di bagian Artifacts, lalu extract. Isinya `LirikMobil.ipa`.
+
+Repo public bisa build gratis tanpa batas. Repo private motong jatah menit Actions akun lu. Nggak ada data rahasia di kode ini.
+
+## 2. Pasang dari Windows
+
+1. Install iTunes versi website Apple (bukan Microsoft Store) dan [Sideloadly](https://sideloadly.io).
+2. Colok iPhone, tap **Trust**.
+3. Masukin `LirikMobil.ipa` ke Sideloadly, isi Apple ID, klik **Start**. Jangan pilih opsi yang ngehapus app extension/PlugIns, karena kartu liriknya ada di situ.
+4. Di iPhone: Settings > General > VPN & Device Management > tap Apple ID lu > **Trust**.
+5. Nyalain Settings > Privacy & Security > **Developer Mode** kalau diminta.
+
+Pakai Apple ID gratis, app mati setelah 7 hari. Ulangi langkah 3 dengan Apple ID yang sama. Setelan aman selama app-nya nggak dihapus.
+
+## 3. Sambungin Spotify
+
+1. Buka [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) > **Create app**.
+2. Redirect URI: `lirikmobil://callback` (harus persis). API: **Web API**.
+3. Copy **Client ID**, tempel di app, tap **Hubungkan Spotify**.
+
+## 4. Pakai
+
+1. Tap **Tes kartu tanpa Spotify** dulu, kunci HP, cek barisnya tetap ganti di layar kunci dan di CarPlay.
+2. Kalau lancar: **Berhenti**, lalu **Mulai lirik**, setel lagu di Spotify.
+3. Di CarPlay, kartunya ada di Dashboard, bukan di daftar app.
+
+## Kalau bermasalah
+
+| Gejala | Coba |
+| --- | --- |
+| Lirik telat atau kecepetan | Ubah **Lirik dimajuin** |
+| "Berhenti, buka Lirik Mobil" | iOS matiin app-nya, sering habis telepon. Buka app, tap **Mulai lirik** lagi |
+| Spotify nolak akses | Cek Premium, dan tambahin email Spotify lu di **User Management** pada Dashboard |
+| Lirik nggak ada | Lagunya belum ada versi synced di [LRCLIB](https://lrclib.net) |
+| Teks lama numpuk di CarPlay | Ada laporan bug begini di iOS 26.0.1 saat layar HP mati. Update iOS, atau nyalain layar HP |
+
+## Batasan
+
+- App tetap hidup di background dengan muter audio hening. Apple nggak bakal nerima cara ini di App Store.
+- Live Activity maksimal 8 jam. Setelah itu mulai lagi.
+- Aturan developer Spotify ngelarang nyinkronin kontennya dengan media lain. Jangan disebarin atau dijual.
+
+## Isi kode
+
+- `LirikCore/`: parser LRC, sinkronisasi baris, pencocokan LRCLIB, plus tesnya
+- `App/`: login Spotify, pengambil lirik, mesin utama, tampilan HP
+- `Widget/` dan `Shared/`: kartu Live Activity
