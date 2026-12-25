@@ -33,7 +33,7 @@ Pakai Apple ID gratis, app mati setelah 7 hari. Ulangi langkah 3 dengan Apple ID
 ## 3. Sambungin Spotify
 
 1. Buka [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) > **Create app**.
-2. Redirect URI: `lirikmobil://callback` (harus persis). API: **Web API**.
+2. Redirect URI: `http://127.0.0.1:8000/callback` (harus persis). API: **Web API**.
 3. Copy **Client ID**, tempel di app, tap **Hubungkan Spotify**.
 
 ## 4. Pakai

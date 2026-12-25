@@ -23,7 +23,7 @@ enum SpotifyError: LocalizedError {
 /// Spotify login (PKCE, so no client secret) and the "what's playing" request.
 @MainActor @Observable
 final class Spotify: NSObject, ASWebAuthenticationPresentationContextProviding {
-    static let redirectURI = "lirikmobil://callback"
+    static let redirectURI = LoginRedirect.uri
     private static let refreshKey = "spotify-refresh-token"
 
     private(set) var isConnected: Bool = Keychain.read(Spotify.refreshKey) != nil
@@ -57,6 +57,11 @@ final class Spotify: NSObject, ASWebAuthenticationPresentationContextProviding {
             .init(name: "state", value: state),
         ]
 
+        let redirect = LoginRedirect()
+        defer { redirect.stop() }
+        do { try await redirect.start() } catch {
+            throw SpotifyError.loginFailed("port 8000 di HP nggak bisa dibuka. Tutup app-nya, buka lagi, coba ulang.")
+        }
         let callback = try await openLogin(components.url!)
         let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
         func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
