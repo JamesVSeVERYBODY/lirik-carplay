@@ -6,8 +6,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.2"
-    CURRENT_PROJECT_VERSION: "3"
+    MARKETING_VERSION: "1.3"
+    CURRENT_PROJECT_VERSION: "4"
     TARGETED_DEVICE_FAMILY: "1"
 packages:
   LirikCore:
@@ -40,6 +40,8 @@ targets:
     type: app-extension
     platform: iOS
     sources: [Widget, Shared]
+    dependencies:
+      - package: LirikCore
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.lirikmobil.app.widget

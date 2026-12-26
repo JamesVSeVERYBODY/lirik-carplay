@@ -6,6 +6,7 @@ import WidgetKit
 struct LirikWidgetBundle: WidgetBundle {
     var body: some Widget {
         LirikLiveActivity()
+        LyricsWidget()
     }
 }
 

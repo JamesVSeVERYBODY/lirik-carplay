@@ -21,6 +21,7 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 spotifySection
+                widgetSection
                 screenOffSection
                 Section {
                     Stepper(value: $engine.leadMs, in: -3000...3000, step: 100) {
@@ -36,6 +37,7 @@ struct SettingsView: View {
                         LabeledContent("Update dikirim", value: "\(engine.sentUpdates)")
                         LabeledContent("Update diterima iOS", value: "\(engine.appliedUpdates)")
                         LabeledContent("Dibekukan iOS", value: "\(engine.suspensions) kali")
+                        LabeledContent("Lagu diambil widget", value: engine.widget.isListening ? "\(engine.widget.fetches) kali" : "Belum siap")
                     }
                 }
             }
@@ -79,6 +81,17 @@ struct SettingsView: View {
             } else if !spotify.isConnected {
                 Text("Client ID dari developer.spotify.com/dashboard. Redirect URI di sana harus persis: \(Spotify.redirectURI)")
             }
+        }
+    }
+
+    private var widgetSection: some View {
+        Section {
+            Text("Setelan iPhone > General > CarPlay > mobil lu > Widgets > Add Widget > Lirik Mobil")
+                .font(.subheadline)
+        } header: {
+            Text("Widget CarPlay")
+        } footer: {
+            Text("Pas layar HP mati total, iOS bisa nahan update kartu lirik. Widget ini dapet jadwal satu lagu penuh, jadi barisnya ganti sendiri. Tetap tap Mulai lirik dulu di app.")
         }
     }
 

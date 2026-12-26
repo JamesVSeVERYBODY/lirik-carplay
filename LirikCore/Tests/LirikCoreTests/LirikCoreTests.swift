@@ -104,4 +104,48 @@ final class LirikCoreTests: XCTestCase {
     func testPlusSignIsEscaped() {
         XCTAssertTrue(Lrclib.searchURL(title: "1+1", artist: "A").absoluteString.contains("1%2B1"))
     }
+
+    // MARK: Widget feed
+
+    private func song(playing: Bool = true, progress: Int = 1500, at date: Date) -> Playback {
+        Playback(trackID: "x", title: "T", artist: "A", album: "", durationMs: 5000, progressMs: progress,
+                 sampledAt: date, isPlaying: playing)
+    }
+
+    func testFeedHasEveryLineAtItsMoment() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let feed = LyricsFeed(playback: song(at: now), header: "T – A", lines: lines, leadMs: 500)
+        // The song shows 500 ms early, so at `now` it is at 2000.
+        XCTAssertEqual(feed.cards.map { $0.date.timeIntervalSince(now) }, [-2, -1, 0, 1, 3.5])
+        XCTAssertEqual(feed.cards.map(\.current), ["♪", "satu", "♪", "tiga", "♪"])
+        XCTAssertEqual(feed.cards.map(\.next), ["satu", "tiga", "tiga", "", ""])
+    }
+
+    func testFeedStartsAtTheLineThatIsDue() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let feed = LyricsFeed(playback: song(at: now), header: "", lines: lines, leadMs: 0)
+        let cards = feed.cards(from: now)
+        XCTAssertEqual(cards.map(\.current), ["satu", "♪", "tiga", "♪"])
+        XCTAssertEqual(cards.first?.date, now)
+        // Long after the song only the last card is left.
+        XCTAssertEqual(feed.cards(from: now.addingTimeInterval(60)).map(\.current), ["♪"])
+    }
+
+    func testPausedFeedStandsStill() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let feed = LyricsFeed(playback: song(playing: false, at: now), header: "", lines: lines, leadMs: 0)
+        XCTAssertEqual(feed.cards.map(\.current), ["satu"])
+        XCTAssertEqual(feed.cards(from: now.addingTimeInterval(600)).map(\.current), ["satu"])
+    }
+
+    func testFeedMakesOneCardOfLinesThatStartTogether() {
+        let twins = [LyricLine(startMs: 0, text: "nol"), LyricLine(startMs: 1000, text: "a"), LyricLine(startMs: 1000, text: "b")]
+        let feed = LyricsFeed(playback: song(at: .now), header: "", lines: twins, leadMs: 0)
+        XCTAssertEqual(feed.cards.map(\.current), ["nol", "b", "♪"])
+    }
+
+    func testFeedSurvivesTheTripToTheWidget() throws {
+        let feed = LyricsFeed(playback: song(at: .now), header: "T", lines: lines, leadMs: 300).tinted(red: 0.1, green: 0.2, blue: 0.3)
+        XCTAssertEqual(try JSONDecoder().decode(LyricsFeed.self, from: JSONEncoder().encode(feed)), feed)
+    }
 }

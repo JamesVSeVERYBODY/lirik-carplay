@@ -42,13 +42,14 @@ Pakai Apple ID gratis, app mati setelah 7 hari. Ulangi langkah 3 dengan Apple ID
 2. Waktu ditanya izin lokasi, pilih **Allow While Using App**. iOS nolak update kartu dari app yang cuma muter audio, jadi app ini juga pakai lokasi akurasi rendah. Lokasinya nggak disimpan atau dikirim.
 3. Kalau lancar: **Berhenti**, lalu **Mulai lirik**, setel lagu di Spotify.
 4. Di CarPlay, kartunya ada di Dashboard, bukan di daftar app.
+5. Pasang juga **widget**-nya: Settings > General > CarPlay > mobil lu > **Widgets** > **Add Widget** > Lirik Mobil. Pas layar HP mati total, iOS bisa nahan update kartu, sedangkan widget dapet jadwal satu lagu penuh dan ganti baris sendiri.
 
 ## Kalau bermasalah
 
 | Gejala | Coba |
 | --- | --- |
 | Lirik telat atau kecepetan | Ubah **Lirik dimajuin** |
-| Lirik macet pas layar mati | Cek izin Lokasi, **More Frequent Updates**, dan Low Power Mode, lalu lihat bagian **Status** di app |
+| Lirik macet pas layar mati | Pakai widget CarPlay (langkah 4 nomor 5). Kalau masih macet, cek izin Lokasi, **More Frequent Updates**, dan Low Power Mode, lalu lihat bagian **Status** di app |
 | "Berhenti, buka Lirik Mobil" | iOS matiin app-nya, sering habis telepon. Buka app, tap **Mulai lirik** lagi |
 | Spotify nolak akses | Cek Premium, dan tambahin email Spotify lu di **User Management** pada Dashboard |
 | Lirik nggak ada | Lagunya belum ada versi synced di [LRCLIB](https://lrclib.net) |
@@ -64,4 +65,4 @@ Pakai Apple ID gratis, app mati setelah 7 hari. Ulangi langkah 3 dengan Apple ID
 
 - `LirikCore/`: parser LRC, sinkronisasi baris, pencocokan LRCLIB, plus tesnya
 - `App/`: login Spotify, pengambil lirik, mesin utama, tampilan HP
-- `Widget/` dan `Shared/`: kartu Live Activity
+- `Widget/` dan `Shared/`: kartu Live Activity dan widget CarPlay. Widget-nya ngambil lagu dari app lewat 127.0.0.1, soalnya Sideloadly dengan Apple ID gratis nggak selalu ngasih App Group

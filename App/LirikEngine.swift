@@ -16,6 +16,7 @@ final class LirikEngine {
 
     let spotify = Spotify()
     let location = LocationKeepAlive()
+    let widget = WidgetFeed()
     private(set) var source: Source?
     private(set) var message: String?
 
@@ -81,9 +82,11 @@ final class LirikEngine {
         lastPlayed = .now
         silentAudio.start()
         location.start()
+        widget.start()
         // The first update has to go out while the app is on screen. A card whose first update
         // comes from the background can stay stuck for good.
         await show(Self.waitingCard)
+        publishToWidget()
         pollTask = Task { await pollLoop(newSource) }
     }
 
@@ -91,6 +94,7 @@ final class LirikEngine {
         [pollTask, renderTask, lyricsTask, artworkTask, appliedTask].forEach { $0?.cancel() }
         silentAudio.stop()
         location.stop()
+        if source != nil { widget.stop() }
         let ending = activity
         activity = nil
         source = nil
@@ -111,6 +115,7 @@ final class LirikEngine {
             let wait = await poll(source)
             guard !Task.isCancelled else { return }
             silentAudio.check()
+            widget.check()
             if Date.now.timeIntervalSince(lastPlayed) > 20 * 60 {
                 // Not from this task: stop() cancels it.
                 Task {
@@ -206,6 +211,25 @@ final class LirikEngine {
     private func restartRendering() {
         renderTask?.cancel()
         renderTask = Task { await renderLoop() }
+        publishToWidget()
+    }
+
+    /// The widget needs the whole song at once, so only when something else than the line changes.
+    private func publishToWidget() {
+        let feed: LyricsFeed
+        if let playback, case .ready(.synced(let lines)) = lyrics {
+            feed = LyricsFeed(playback: playback, header: Self.header(playback), lines: lines, leadMs: leadMs)
+        } else {
+            let card = currentCard()
+            feed = LyricsFeed(header: card.header, current: card.current, next: card.next,
+                              isPlaying: card.isPlaying, at: playback?.sampledAt ?? .distantPast)
+        }
+        widget.publish(feed.tinted(red: tint.red, green: tint.green, blue: tint.blue),
+                       isTemporary: playback != nil && lyrics == .searching)
+    }
+
+    private static func header(_ playback: Playback) -> String {
+        playback.artist.isEmpty ? playback.title : "\(playback.title) – \(playback.artist)"
     }
 
     /// Shows the current line, then sleeps until the next one is due.
@@ -263,7 +287,7 @@ final class LirikEngine {
         case .ready(.synced(let lines)):
             let now = position(playback)
             let line = LyricSync.activeIndex(lines, at: now).map { lines[$0].text } ?? ""
-            return .init(header: playback.artist.isEmpty ? playback.title : "\(playback.title) – \(playback.artist)",
+            return .init(header: Self.header(playback),
                          current: line.isEmpty ? LirikAttributes.ContentState.instrumental : line,
                          next: LyricSync.nextSungLine(lines, after: now) ?? "",
                          isPlaying: playback.isPlaying)
