@@ -5,3 +5,5 @@ Payload/
 Generated/
 *.ipa
 *.xcodeproj
+build-sim/
+screenshots/

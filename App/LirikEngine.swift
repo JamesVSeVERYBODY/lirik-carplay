@@ -2,13 +2,14 @@ import ActivityKit
 import Foundation
 import LirikCore
 import Observation
+import UIKit
 
 /// Follows the music and updates the Live Activity each time the lyric line changes.
 @MainActor @Observable
 final class LirikEngine {
     enum Source { case spotify, demo }
 
-    private enum Lyrics: Equatable {
+    enum Lyrics: Equatable {
         case searching, offline
         case ready(LyricsResult)
     }
@@ -16,8 +17,14 @@ final class LirikEngine {
     let spotify = Spotify()
     let location = LocationKeepAlive()
     private(set) var source: Source?
-    private(set) var card: LirikAttributes.ContentState?
     private(set) var message: String?
+
+    // What the app's own screen shows.
+    private(set) var playback: Playback?
+    private(set) var lyrics = Lyrics.searching
+    private(set) var activeLine: Int?
+    private(set) var artwork: UIImage?
+    private(set) var tint = CardTint.standard
 
     // Shown under Status, to tell where a stuck card got stuck.
     private(set) var sentUpdates = 0
@@ -35,8 +42,7 @@ final class LirikEngine {
     @ObservationIgnored private let provider = LyricsProvider()
     @ObservationIgnored private let silentAudio = SilentAudio()
     @ObservationIgnored private var activity: Activity<LirikAttributes>?
-    @ObservationIgnored private var playback: Playback?
-    @ObservationIgnored private var lyrics = Lyrics.searching
+    @ObservationIgnored private var artworkTask: Task<Void, Never>?
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored private var renderTask: Task<Void, Never>?
     @ObservationIgnored private var lyricsTask: Task<Void, Never>?
@@ -82,17 +88,19 @@ final class LirikEngine {
     }
 
     func stop() async {
-        [pollTask, renderTask, lyricsTask, appliedTask].forEach { $0?.cancel() }
+        [pollTask, renderTask, lyricsTask, artworkTask, appliedTask].forEach { $0?.cancel() }
         silentAudio.stop()
         location.stop()
         let ending = activity
         activity = nil
         source = nil
         playback = nil
-        card = nil
         lastSent = nil
         message = nil
         lyrics = .searching
+        activeLine = nil
+        artwork = nil
+        tint = .standard
         await ending?.end(nil, dismissalPolicy: .immediate)
     }
 
@@ -153,8 +161,29 @@ final class LirikEngine {
             return
         }
         playback = fresh
+        if old?.artworkURL != fresh?.artworkURL || old == nil { loadArtwork() }
         if let fresh, trackChanged || lyrics == .offline { loadLyrics(for: fresh) }
         restartRendering()
+    }
+
+    private func loadArtwork() {
+        artworkTask?.cancel()
+        if source == .demo {
+            artwork = Artwork.demo
+            tint = Artwork.tint(of: Artwork.demo)
+            return
+        }
+        guard let url = playback?.artworkURL else {
+            artwork = nil
+            return
+        }
+        artworkTask = Task {
+            let cover = await Artwork.load(url)
+            guard !Task.isCancelled else { return }
+            artwork = cover
+            tint = cover.map(Artwork.tint) ?? .standard
+            restartRendering()
+        }
     }
 
     private func loadLyrics(for track: Playback) {
@@ -190,8 +219,10 @@ final class LirikEngine {
         }
     }
 
-    private func show(_ new: LirikAttributes.ContentState) async {
-        card = new
+    private func show(_ plain: LirikAttributes.ContentState) async {
+        var new = plain
+        new.tint = tint
+        activeLine = playback.flatMap { LyricSync.activeIndex(lines, at: position($0)) }
         let content = ActivityContent(state: new, staleDate: staleDate())
         guard CardUpdate.isNeeded(contentChanged: lastSent?.state != new,
                                   oldExpiry: lastSent?.staleDate, newExpiry: content.staleDate) else { return }
@@ -200,7 +231,7 @@ final class LirikEngine {
         await activity?.update(content)
     }
 
-    private var lines: [LyricLine] {
+    var lines: [LyricLine] {
         if case .ready(.synced(let lines)) = lyrics { return lines }
         return []
     }
@@ -233,7 +264,7 @@ final class LirikEngine {
             let now = position(playback)
             let line = LyricSync.activeIndex(lines, at: now).map { lines[$0].text } ?? ""
             return .init(header: playback.artist.isEmpty ? playback.title : "\(playback.title) – \(playback.artist)",
-                         current: line.isEmpty ? "♪" : line,
+                         current: line.isEmpty ? LirikAttributes.ContentState.instrumental : line,
                          next: LyricSync.nextSungLine(lines, after: now) ?? "",
                          isPlaying: playback.isPlaying)
         }

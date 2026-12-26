@@ -10,9 +10,11 @@ public struct Playback: Equatable, Sendable {
     public let progressMs: Int
     public let sampledAt: Date
     public let isPlaying: Bool
+    public let artworkURL: URL?
 
     public init(trackID: String, title: String, artist: String, album: String,
-                durationMs: Int, progressMs: Int, sampledAt: Date, isPlaying: Bool) {
+                durationMs: Int, progressMs: Int, sampledAt: Date, isPlaying: Bool,
+                artworkURL: URL? = nil) {
         self.trackID = trackID
         self.title = title
         self.artist = artist
@@ -21,6 +23,7 @@ public struct Playback: Equatable, Sendable {
         self.progressMs = progressMs
         self.sampledAt = sampledAt
         self.isPlaying = isPlaying
+        self.artworkURL = artworkURL
     }
 
     public func positionMs(at date: Date) -> Int {

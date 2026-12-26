@@ -151,11 +151,18 @@ final class Spotify: NSObject, ASWebAuthenticationPresentationContextProviding {
     private struct NowPlaying: Decodable {
         struct Item: Decodable {
             struct Named: Decodable { let name: String }
+            struct Album: Decodable {
+                struct Cover: Decodable { let url: URL; let width: Int? }
+                let name: String
+                let images: [Cover]?
+                /// Around 300 pixels wide is plenty. Spotify lists the largest first.
+                var cover: URL? { (images?.first { ($0.width ?? 0) <= 320 } ?? images?.last)?.url }
+            }
             let id: String?
             let name: String
             let duration_ms: Int
             let artists: [Named]?
-            let album: Named?
+            let album: Album?
         }
         let progress_ms: Int?
         let is_playing: Bool
@@ -195,7 +202,8 @@ final class Spotify: NSObject, ASWebAuthenticationPresentationContextProviding {
             progressMs: now.progress_ms ?? 0,
             // Spotify measured the position about halfway through the round trip.
             sampledAt: sent.addingTimeInterval(received.timeIntervalSince(sent) / 2),
-            isPlaying: now.is_playing)
+            isPlaying: now.is_playing,
+            artworkURL: item.album?.cover)
     }
 
     // MARK: Helpers
