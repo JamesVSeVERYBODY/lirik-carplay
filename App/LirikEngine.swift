@@ -14,9 +14,15 @@ final class LirikEngine {
     }
 
     let spotify = Spotify()
+    let location = LocationKeepAlive()
     private(set) var source: Source?
     private(set) var card: LirikAttributes.ContentState?
     private(set) var message: String?
+
+    // Shown under Status, to tell where a stuck card got stuck.
+    private(set) var sentUpdates = 0
+    private(set) var appliedUpdates = 0
+    private(set) var suspensions = 0
 
     /// Shows lines this much earlier, to make up for the delay before the car screen redraws.
     var leadMs: Int = UserDefaults.standard.object(forKey: "leadMs") as? Int ?? 300 {
@@ -34,6 +40,8 @@ final class LirikEngine {
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored private var renderTask: Task<Void, Never>?
     @ObservationIgnored private var lyricsTask: Task<Void, Never>?
+    @ObservationIgnored private var appliedTask: Task<Void, Never>?
+    @ObservationIgnored private var lastSent: ActivityContent<LirikAttributes.ContentState>?
     @ObservationIgnored private var demoStart = Date.now
     @ObservationIgnored private var lastPlayed = Date.now
 
@@ -48,29 +56,41 @@ final class LirikEngine {
         // Cards left behind if the app was killed.
         for old in Activity<LirikAttributes>.activities { await old.end(nil, dismissalPolicy: .immediate) }
 
-        let first = Self.waitingCard
+        let opening = LirikAttributes.ContentState(header: "Lirik Mobil", current: "Sebentar…", next: "", isPlaying: false)
         do {
-            activity = try Activity.request(attributes: LirikAttributes(), content: .init(state: first, staleDate: nil))
+            let new = try Activity.request(attributes: LirikAttributes(), content: .init(state: opening, staleDate: nil))
+            activity = new
+            appliedTask = Task {
+                for await _ in new.contentUpdates { appliedUpdates += 1 }
+            }
         } catch {
             message = "Kartu lirik gagal dibuka: \(error.localizedDescription)"
             return
         }
-        card = first
         source = newSource
+        sentUpdates = 0
+        appliedUpdates = 0
+        suspensions = 0
         demoStart = .now
         lastPlayed = .now
         silentAudio.start()
+        location.start()
+        // The first update has to go out while the app is on screen. A card whose first update
+        // comes from the background can stay stuck for good.
+        await show(Self.waitingCard)
         pollTask = Task { await pollLoop(newSource) }
     }
 
     func stop() async {
-        [pollTask, renderTask, lyricsTask].forEach { $0?.cancel() }
+        [pollTask, renderTask, lyricsTask, appliedTask].forEach { $0?.cancel() }
         silentAudio.stop()
+        location.stop()
         let ending = activity
         activity = nil
         source = nil
         playback = nil
         card = nil
+        lastSent = nil
         message = nil
         lyrics = .searching
         await ending?.end(nil, dismissalPolicy: .immediate)
@@ -91,7 +111,10 @@ final class LirikEngine {
                 }
                 return
             }
+            let slept = Date.now
             try? await Task.sleep(for: .milliseconds(wait))
+            // Waking up far too late means iOS had suspended the app.
+            if !Task.isCancelled, Date.now.timeIntervalSince(slept) > Double(wait) / 1000 + 5 { suspensions += 1 }
         }
     }
 
@@ -169,7 +192,12 @@ final class LirikEngine {
 
     private func show(_ new: LirikAttributes.ContentState) async {
         card = new
-        await activity?.update(.init(state: new, staleDate: staleDate()))
+        let content = ActivityContent(state: new, staleDate: staleDate())
+        guard CardUpdate.isNeeded(contentChanged: lastSent?.state != new,
+                                  oldExpiry: lastSent?.staleDate, newExpiry: content.staleDate) else { return }
+        lastSent = content
+        sentUpdates += 1
+        await activity?.update(content)
     }
 
     private var lines: [LyricLine] {

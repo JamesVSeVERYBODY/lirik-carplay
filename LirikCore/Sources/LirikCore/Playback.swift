@@ -52,3 +52,17 @@ public enum LyricSync {
         lines.first { $0.startMs > positionMs && !$0.text.isEmpty }?.text
     }
 }
+
+/// iOS limits how often a Live Activity may change, so updates that show nothing new are left out.
+public enum CardUpdate {
+    /// `oldExpiry` and `newExpiry` are when the card would call itself out of date. A card with the same
+    /// text still needs sending when it has to stay valid clearly longer than the last one said.
+    public static func isNeeded(contentChanged: Bool, oldExpiry: Date?, newExpiry: Date?) -> Bool {
+        if contentChanged { return true }
+        switch (oldExpiry, newExpiry) {
+        case (nil, nil): return false
+        case let (old?, new?): return new.timeIntervalSince(old) > 5
+        default: return true
+        }
+    }
+}

@@ -72,6 +72,18 @@ final class LirikCoreTests: XCTestCase {
         XCTAssertTrue(old.differs(from: playback("b", progress: 3000, at: start + 3), at: start + 3))
     }
 
+    // MARK: Card updates
+
+    func testOnlyUpdatesThatShowSomethingNewAreSent() {
+        let expiry = Date(timeIntervalSince1970: 100)
+        XCTAssertTrue(CardUpdate.isNeeded(contentChanged: true, oldExpiry: expiry, newExpiry: expiry))
+        XCTAssertFalse(CardUpdate.isNeeded(contentChanged: false, oldExpiry: nil, newExpiry: nil))
+        XCTAssertFalse(CardUpdate.isNeeded(contentChanged: false, oldExpiry: expiry, newExpiry: expiry + 1))
+        XCTAssertFalse(CardUpdate.isNeeded(contentChanged: false, oldExpiry: expiry, newExpiry: expiry - 30))
+        XCTAssertTrue(CardUpdate.isNeeded(contentChanged: false, oldExpiry: expiry, newExpiry: expiry + 30))
+        XCTAssertTrue(CardUpdate.isNeeded(contentChanged: false, oldExpiry: nil, newExpiry: expiry))
+    }
+
     // MARK: LRCLIB
 
     func testBestMatchNeedsSyncedLyricsOfTheRightLength() {

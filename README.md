@@ -39,14 +39,16 @@ Pakai Apple ID gratis, app mati setelah 7 hari. Ulangi langkah 3 dengan Apple ID
 ## 4. Pakai
 
 1. Tap **Tes kartu tanpa Spotify** dulu, kunci HP, cek barisnya tetap ganti di layar kunci dan di CarPlay.
-2. Kalau lancar: **Berhenti**, lalu **Mulai lirik**, setel lagu di Spotify.
-3. Di CarPlay, kartunya ada di Dashboard, bukan di daftar app.
+2. Waktu ditanya izin lokasi, pilih **Allow While Using App**. iOS nolak update kartu dari app yang cuma muter audio, jadi app ini juga pakai lokasi akurasi rendah. Lokasinya nggak disimpan atau dikirim.
+3. Kalau lancar: **Berhenti**, lalu **Mulai lirik**, setel lagu di Spotify.
+4. Di CarPlay, kartunya ada di Dashboard, bukan di daftar app.
 
 ## Kalau bermasalah
 
 | Gejala | Coba |
 | --- | --- |
 | Lirik telat atau kecepetan | Ubah **Lirik dimajuin** |
+| Lirik macet pas layar mati | Cek izin Lokasi, **More Frequent Updates**, dan Low Power Mode, lalu lihat bagian **Status** di app |
 | "Berhenti, buka Lirik Mobil" | iOS matiin app-nya, sering habis telepon. Buka app, tap **Mulai lirik** lagi |
 | Spotify nolak akses | Cek Premium, dan tambahin email Spotify lu di **User Management** pada Dashboard |
 | Lirik nggak ada | Lagunya belum ada versi synced di [LRCLIB](https://lrclib.net) |
@@ -54,7 +56,7 @@ Pakai Apple ID gratis, app mati setelah 7 hari. Ulangi langkah 3 dengan Apple ID
 
 ## Batasan
 
-- App tetap hidup di background dengan muter audio hening. Apple nggak bakal nerima cara ini di App Store.
+- App tetap hidup di background dengan muter audio hening dan lokasi akurasi rendah. Apple nggak bakal nerima cara ini di App Store.
 - Live Activity maksimal 8 jam. Setelah itu mulai lagi.
 - Aturan developer Spotify ngelarang nyinkronin kontennya dengan media lain. Jangan disebarin atau dijual.
 
