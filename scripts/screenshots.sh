@@ -28,7 +28,4 @@ shoot() {  # name, seconds to wait, launch arguments
 }
 shoot 1-welcome 8
 shoot 2-playing 14 -demo YES
-xcrun simctl launch "$phone" com.apple.mobilesafari >/dev/null; sleep 4
-xcrun simctl io "$phone" screenshot screenshots/3-island.png
-sips -Z 1100 -s format jpeg screenshots/3-island.png --out screenshots/3-island.jpg >/dev/null; rm screenshots/3-island.png
-shoot 4-settings 8 -settings YES
+shoot 3-settings 8 -settings YES
