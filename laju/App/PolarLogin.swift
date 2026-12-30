@@ -6,7 +6,7 @@ import Network
 /// Signs in on Polar's own page. Polar sends the answer to http://localhost:8722/callback, which for a moment is
 /// this app: it passes the answer on to `laju://`, and that closes the page.
 @MainActor final class PolarLogin: NSObject, ASWebAuthenticationPresentationContextProviding {
-    static let redirect = "http://localhost:8722/callback"
+    nonisolated static let redirect = "http://localhost:8722/callback"
     enum Problem: Error {
         case closed, denied, busy
         var text: String {

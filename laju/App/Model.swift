@@ -191,7 +191,13 @@ import WidgetKit
 
 enum Disk {
     private static func url(_ name: String) -> URL { URL.applicationSupportDirectory.appending(path: name + ".json") }
-    static func read<T: Decodable>(_ name: String) -> T? { (try? Data(contentsOf: url(name))).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
+    static func read<T: Decodable>(_ name: String) -> T? {
+        guard let data = try? Data(contentsOf: url(name)) else { return nil }
+        if let value = try? JSONDecoder().decode(T.self, from: data) { return value }
+        // From another version of the app. It is about to be written over, so keep it.
+        try? data.write(to: url(name + "-unread"), options: .atomic)
+        return nil
+    }
     static func write<T: Encodable>(_ value: T?, _ name: String) {
         guard let value else { try? FileManager.default.removeItem(at: url(name)); return }
         try? FileManager.default.createDirectory(at: URL.applicationSupportDirectory, withIntermediateDirectories: true)
