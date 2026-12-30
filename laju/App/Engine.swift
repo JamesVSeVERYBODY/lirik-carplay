@@ -143,7 +143,7 @@ import UIKit
         live.bpm = usesStrap ? strap.bpm : nil
         live.zone = live.bpm.map { profile.zone($0) }
         if live.sport.usesGPS {
-            live.kmh = track.kmh
+            live.kmh = now.timeIntervalSince(fixedAt) < 6 ? track.kmh : 0
             live.gps = isForbidden ? .off : now.timeIntervalSince(fixedAt) < 12 ? .good : .searching
             // Standing at a light. Without GPS nobody knows, so the clock goes on.
             if autoPauses, !live.isPaused || live.isAutoPaused, live.gps == .good {
@@ -214,7 +214,8 @@ import UIKit
             if origin == nil { origin = p }
             let o = origin!.coordinate, c = p.coordinate
             let counts = track.add(x: (c.longitude - o.longitude) * 111_320 * cos(o.latitude * .pi / 180), y: (c.latitude - o.latitude) * 110_574,
-                                   time: p.timestamp.timeIntervalSince1970, accuracy: p.horizontalAccuracy, altitude: p.verticalAccuracy > 0 && p.verticalAccuracy < 12 ? p.altitude : nil)
+                                   time: p.timestamp.timeIntervalSince1970, accuracy: p.horizontalAccuracy, altitude: p.verticalAccuracy > 0 && p.verticalAccuracy < 12 ? p.altitude : nil,
+                                   speed: p.speed >= 0 && p.speedAccuracy >= 0 && p.speedAccuracy < 2 ? p.speed : nil)
             live.meters = track.meters
             live.climb = track.climb
             guard counts else { continue }

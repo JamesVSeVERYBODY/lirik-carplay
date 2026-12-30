@@ -70,6 +70,12 @@ final class LogicTests: XCTestCase {
         XCTAssertLessThan(t.meters - far, 60); XCTAssertLessThan(t.kmh, 2)
         _ = t.add(x: 9000, y: 0, time: 901, accuracy: 5, altitude: nil)
         XCTAssertLessThan(t.meters - far, 60)
+        // With the phone's own speed: the same way, and a walk that is slow but real.
+        var u = Track()
+        for i in 0...600 { _ = u.add(x: Double(i) * 1.1 + (i % 2 == 0 ? 0.6 : -0.6), y: 0, time: Double(i), accuracy: 8, altitude: nil, speed: 1.1) }
+        XCTAssertEqual(u.meters, 660, accuracy: 40); XCTAssertEqual(u.kmh, 4, accuracy: 0.1)
+        for i in 601...700 { _ = u.add(x: 660 + Double(i % 5) * 3, y: 0, time: Double(i), accuracy: 12, altitude: nil, speed: 0.1) }
+        XCTAssertEqual(u.meters, 660, accuracy: 40); XCTAssertEqual(u.kmh, 0)
         XCTAssertFalse(t.add(x: 9003, y: 0, time: 902, accuracy: 80, altitude: nil))
     }
 

@@ -98,41 +98,51 @@ public struct Workout: Codable, Equatable, Identifiable {
     }
 }
 
-/// Smooths what the GPS says and adds it up.
+/// Adds up what the GPS says. Standing still, a GPS wanders by a few meters, and that must not count.
 public struct Track {
     public private(set) var meters = 0.0
     public private(set) var climb = 0.0
     public private(set) var kmh = 0.0
-    private var last: (x: Double, y: Double, time: Double)?
+    private struct Fix { var x: Double, y: Double, time: Double }
+    private var last: Fix?
+    private var recent: [Fix] = []  // The last 10 seconds.
     private var speeds: [(time: Double, value: Double)] = []
     private var height: Double?
     public init() {}
 
     /// Returns whether the place counts. Meters east and north of any fixed place, seconds, accuracy in meters.
-    public mutating func add(x: Double, y: Double, time: Double, accuracy: Double, altitude: Double?) -> Bool {
+    /// `speed` is the phone's own, in meters per second: it is measured apart from the place, and much steadier.
+    public mutating func add(x: Double, y: Double, time: Double, accuracy: Double, altitude: Double?, speed: Double? = nil) -> Bool {
         guard accuracy >= 0, accuracy <= 30 else { return false }
-        guard let from = last else { last = (x, y, time); height = altitude; return true }
-        let dt = time - from.time, d = ((x - from.x) * (x - from.x) + (y - from.y) * (y - from.y)).squareRoot()
+        let here = Fix(x: x, y: y, time: time)
+        guard let from = last else { last = here; recent = [here]; height = altitude; return true }
+        let dt = time - from.time, d = Self.distance(from, here)
         guard dt > 0.2 else { return false }
-        if d / dt > 30 { last = (x, y, time); return false }  // A jump, not a person.
-        // Standing still, the place wanders by a few meters.
-        guard d >= max(2, min(accuracy * 0.35, 8)) || dt > 8 else { settle(time); return false }
-        if d < 2 { last?.time = time; note(0, time); return false }
+        if d / dt > 30 { last = here; recent = [here]; return false }  // A jump, not a person.
+        recent.append(here)
+        recent.removeAll { time - $0.time > 10 }
+        // Someone who moves gets away from where they were. Wandering stays around it.
+        let first = recent[0], away = Self.distance(first, here), long = max(1, time - first.time)
+        let moves = speed.map { $0 > 0.5 } ?? (away > max(4, accuracy * 0.6))
+        guard moves else {
+            last = here
+            speeds = []
+            kmh = 0
+            return false
+        }
+        speeds.append((time, speed ?? away / long))
+        speeds.removeAll { time - $0.time > 8 }
+        kmh = speeds.map(\.value).reduce(0, +) / Double(speeds.count) * 3.6
+        guard d >= 3 else { return false }  // Wait for a longer step, short ones are mostly noise.
         meters += d
-        note(d / dt * 3.6, time)
         if let a = altitude {
             if let h = height { if a > h + 2 { climb += a - h; height = a } else if a < h - 2 { height = a } } else { height = a }
         }
-        last = (x, y, time)
+        last = here
         return true
     }
     /// After a pause: the way in between doesn't count.
-    public mutating func lift() { last = nil; speeds = []; kmh = 0 }
+    public mutating func lift() { last = nil; recent = []; speeds = []; kmh = 0 }
 
-    private mutating func note(_ v: Double, _ time: Double) { speeds.append((time, v)); settle(time) }
-    private mutating func settle(_ time: Double) {
-        speeds.removeAll { time - $0.time > 14 }
-        kmh = speeds.isEmpty ? 0 : speeds.map(\.value).reduce(0, +) / Double(speeds.count)
-        if let t = speeds.last?.time, time - t > 6 { kmh = 0 }
-    }
+    private static func distance(_ a: Fix, _ b: Fix) -> Double { ((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)).squareRoot() }
 }
