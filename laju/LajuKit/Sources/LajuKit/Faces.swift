@@ -176,7 +176,7 @@ public struct GymFace: View {
                 .font(.sofia(21, .heavy)).frame(height: 48)
                 HStack(spacing: 14) {
                     stepper("kg", draft.kg == draft.kg.rounded() ? String(Int(draft.kg)) : String(format: "%.1f", draft.kg), less: { draft.kg = max(0, draft.kg - 2.5) }, more: { draft.kg += 2.5 })
-                    stepper("reps", String(draft.reps), less: { draft.reps = max(1, draft.reps - 1) }, more: { draft.reps += 1 }).frame(width: 122)
+                    stepper("reps", String(draft.reps), less: { draft.reps = max(1, draft.reps - 1) }, more: { draft.reps += 1 }).frame(width: 128)
                 }
                 if let last { Text("Last time \(last.text)").font(.sofia(15)).opacity(0.8).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10) }
             }
@@ -218,7 +218,7 @@ public struct GymFace: View {
     func stepper(_ name: String, _ value: String, less: @escaping () -> Void, more: @escaping () -> Void) -> some View {
         HStack(spacing: 4) {
             round("minus", "Less \(name)", less)
-            VStack(spacing: 5) { Figure(value, 44); Text(name).font(.sofia(14, .bold)) }.frame(maxWidth: .infinity)
+            VStack(spacing: 5) { Figure(value, 39); Text(name).font(.sofia(14, .bold)) }.frame(maxWidth: .infinity)
             round("plus", "More \(name)", more)
         }
     }
