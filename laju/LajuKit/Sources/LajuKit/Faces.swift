@@ -169,11 +169,14 @@ public struct GymFace: View {
             }
             .padding(.top, 14)
             VStack(spacing: 0) {
-                TextField("Exercise", text: $draft.exercise)
-                    .font(.sofia(21, .heavy)).textFieldStyle(.plain).submitLabel(.done).frame(height: 48)
-                HStack(spacing: 18) {
+                Group {
+                    if Previews.isDrawing { Text(draft.exercise).frame(maxWidth: .infinity, alignment: .leading) }
+                    else { TextField("Exercise", text: $draft.exercise).textFieldStyle(.plain).submitLabel(.done) }
+                }
+                .font(.sofia(21, .heavy)).frame(height: 48)
+                HStack(spacing: 14) {
                     stepper("kg", draft.kg == draft.kg.rounded() ? String(Int(draft.kg)) : String(format: "%.1f", draft.kg), less: { draft.kg = max(0, draft.kg - 2.5) }, more: { draft.kg += 2.5 })
-                    stepper("reps", String(draft.reps), less: { draft.reps = max(1, draft.reps - 1) }, more: { draft.reps += 1 })
+                    stepper("reps", String(draft.reps), less: { draft.reps = max(1, draft.reps - 1) }, more: { draft.reps += 1 }).frame(width: 122)
                 }
                 if let last { Text("Last time \(last.text)").font(.sofia(15)).opacity(0.8).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10) }
             }
@@ -186,15 +189,8 @@ public struct GymFace: View {
                 if let r = live.restedFor { Text("Resting \(Show.clock(r))") }
             }
             .font(.sofia(18, .bold)).padding(.top, 18)
-            ScrollView {
-                VStack(spacing: 0) {
-                    ForEach(Array(live.sets.enumerated().reversed()), id: \.element.id) { i, s in
-                        HStack { Text(s.exercise.isEmpty ? "Set \(i + 1)" : s.exercise).lineLimit(1); Spacer(); Text(s.text); if s.peak > 0 { Text("\(s.peak) bpm").frame(width: 76, alignment: .trailing) } }
-                            .font(.sofia(17)).frame(height: 34)
-                    }
-                }
-            }
-            .frame(maxHeight: .infinity)
+            Group { if Previews.isDrawing { sets } else { ScrollView { sets } } }
+            .frame(maxHeight: .infinity, alignment: .top)
             .padding(.vertical, 6)
             HStack(spacing: 10) {
                 if live.isPaused {
@@ -211,6 +207,14 @@ public struct GymFace: View {
         .background(live.ground.ignoresSafeArea())
         .animation(.easeInOut(duration: 0.5), value: live.zone)
     }
+    var sets: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(live.sets.enumerated().reversed()), id: \.element.id) { i, s in
+                HStack { Text(s.exercise.isEmpty ? "Set \(i + 1)" : s.exercise).lineLimit(1); Spacer(); Text(s.text); if s.peak > 0 { Text("\(s.peak) bpm").frame(width: 76, alignment: .trailing) } }
+                    .font(.sofia(17)).frame(height: 34)
+            }
+        }
+    }
     func stepper(_ name: String, _ value: String, less: @escaping () -> Void, more: @escaping () -> Void) -> some View {
         HStack(spacing: 4) {
             round("minus", "Less \(name)", less)
@@ -220,7 +224,7 @@ public struct GymFace: View {
     }
     func round(_ symbol: String, _ name: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 18, weight: .heavy)).frame(width: 44, height: 44)
+            Image(systemName: symbol).font(.system(size: 18, weight: .heavy)).frame(width: 42, height: 42)
                 .background(live.ink.opacity(0.14), in: Circle()).contentShape(Circle())
         }
         .buttonStyle(.plain).buttonRepeatBehavior(.enabled).accessibilityLabel(name)
@@ -240,7 +244,7 @@ public struct TodayFace: View {
             Text(message ?? advice.reason).font(.sofia(18)).foregroundStyle(message == nil ? Color.cream : Color.warning).fixedSize(horizontal: false, vertical: true).padding(.top, 16)
             VStack(spacing: 0) {
                 signal("HRV", s?.recharge?.hrv, "ms", s?.history.compactMap(\.hrv) ?? [])
-                signal("Resting heart", s?.recharge?.resting, "bpm", s?.history.compactMap(\.resting) ?? [])
+                signal("Resting heart", s?.recharge?.resting, "bpm", s?.history.compactMap(\.resting) ?? [], lowIsGood: true)
                 signal("Sleep", s?.night?.asleep, "", s?.history.compactMap(\.asleep) ?? [])
             }
             .padding(.top, 16)
@@ -283,7 +287,7 @@ public struct TodayFace: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
     /// Where the value stands against the usual ones.
-    @ViewBuilder func signal(_ name: String, _ value: Int?, _ unit: String, _ past: [Int]) -> some View {
+    @ViewBuilder func signal(_ name: String, _ value: Int?, _ unit: String, _ past: [Int], lowIsGood: Bool = false) -> some View {
         let usual = Advice.Usual(past), v = value.flatMap { $0 > 0 ? $0 : nil }
         HStack(spacing: 12) {
             Text(name).font(.sofia(17)).frame(width: 108, alignment: .leading)
@@ -294,7 +298,7 @@ public struct TodayFace: View {
                     Capsule().fill(Color.raised).frame(height: 14)
                     if let u = usual {
                         Capsule().fill(Color(hex: 0x8a4a50)).frame(width: max(14, x(u.high) - x(u.low)), height: 14).offset(x: x(u.low))
-                        if let v { Circle().fill(v < u.low || v > u.high ? Color.coral : Color.cream).stroke(Color.ground, lineWidth: 3).frame(width: 22, height: 22).offset(x: x(v) - 11) }
+                        if let v { Circle().fill((lowIsGood ? v > u.high : v < u.low) ? Color.coral : v < u.low || v > u.high ? Color.peach : Color.cream).stroke(Color.ground, lineWidth: 3).frame(width: 22, height: 22).offset(x: x(v) - 11) }
                     }
                 }
                 .frame(maxHeight: .infinity)
@@ -367,8 +371,11 @@ public struct SummaryFace: View {
             }
             .frame(height: 16)
             HStack {
-                ForEach(some.suffix(4), id: \.self) { z in
-                    HStack(spacing: 5) { RoundedRectangle(cornerRadius: 3).fill(Zone.colors[z]).frame(width: 10, height: 10); Text("Zone \(z + 1)"); Text(Show.clock(workout.zones[z])).foregroundStyle(Color.rose) }
+                ForEach(some, id: \.self) { z in
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 6) { RoundedRectangle(cornerRadius: 3).fill(Zone.colors[z]).frame(width: 11, height: 11); Text("Zone \(z + 1)") }
+                        Text(Show.clock(workout.zones[z])).font(.sofia(17, .bold))
+                    }
                     if z != some.last { Spacer(minLength: 4) }
                 }
             }

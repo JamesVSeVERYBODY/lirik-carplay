@@ -9,6 +9,9 @@ import XCTest
 @MainActor final class PictureTests: XCTestCase {
     let now = Day.date("2026-12-30")!.addingTimeInterval(17.34 * 3600)
 
+    override func setUp() async throws { Previews.isDrawing = true }
+    override func tearDown() async throws { Previews.isDrawing = false }
+
     func draw(_ name: String, _ w: CGFloat, _ h: CGFloat, _ view: some View) throws {
         let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["PICTURES"] ?? NSTemporaryDirectory() + "laju")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -50,7 +53,7 @@ import XCTest
                 tile(338, 354, AllTile(b, now: now), Color.ground)
             }
         }
-        try draw("widgets", 1500, 1320, HStack(alignment: .top, spacing: 26) { set(b); set(late); set(waiting); set(running) }.padding(24).background(Color(hex: 0x7d97a1)))
+        try draw("widgets", 1870, 1320, HStack(alignment: .top, spacing: 26) { set(b); set(late); set(waiting); set(none); set(running) }.padding(24).background(Color(hex: 0x7d97a1)))
     }
 
     func testScreens() throws {
@@ -65,11 +68,14 @@ import XCTest
         gym.sport = .gym; gym.seconds = 1930; gym.calories = 188; gym.restedFor = 72
         gym.sets = [.init(exercise: "Bench press", kg: 60, reps: 8, peak: 0), .init(exercise: "Bench press", kg: 60, reps: 8, peak: 0)]
         func face(_ l: Live) -> some View { RoadFace(l, pause: {}, lap: {}, finish: {}) { Color.black.opacity(0.15) } }
+        var strapped = gym
+        strapped.bpm = 171; strapped.zone = 5; strapped.isPaused = true
         let run = Previews.run(now)
         var lift = Workout(sport: .gym, start: now); lift.seconds = 3180; lift.calories = 291; lift.sets = gym.sets
-        try draw("live", 1700, h, HStack(spacing: 20) {
+        try draw("live", 2110, h, HStack(spacing: 20) {
             face(road).frame(width: w); face(beat).frame(width: w); face(ride).frame(width: w)
             GymFace(gym, draft: .constant(.init(exercise: "Bench press", kg: 62.5, reps: 8, peak: 0)), last: gym.sets[0], pause: {}, done: {}, finish: {}).frame(width: w)
+            GymFace(strapped, draft: .constant(.init(exercise: "Deadlift", kg: 102.5, reps: 12, peak: 0)), last: nil, pause: {}, done: {}, finish: {}).frame(width: w)
         })
         try draw("app", 1700, 1000, HStack(alignment: .top, spacing: 20) {
             TodayFace(b, now: now, message: nil, start: { _ in }, plan: { _ in }).padding(24).frame(width: w, height: 700).background(Color.ground)

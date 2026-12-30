@@ -2,6 +2,7 @@ import Foundation
 
 /// Made-up figures, for the widget gallery and the checks.
 public enum Previews {
+    nonisolated(unsafe) static var isDrawing = false
     public static func snapshot(_ now: Date) -> Snapshot {
         var s = Snapshot(fetchedAt: now)
         let today = Day.key(now)

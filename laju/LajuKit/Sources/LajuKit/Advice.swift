@@ -7,7 +7,7 @@ public struct Advice: Equatable {
     public var reason: String
 
     public var title: String {
-        switch verdict { case .push: "Good day to\u{a0}push"; case .easy: "Take it\u{a0}easy"; case .rest: "Rest\u{a0}today"; case .unknown: "No recovery\u{a0}yet" }
+        switch verdict { case .push: "Good day\nto push"; case .easy: "Take it\neasy"; case .rest: "Rest\ntoday"; case .unknown: "No recovery\nyet" }
     }
     /// What to try, for people who don't have a plan.
     public struct Plan: Equatable { public var name: String, about: String, kind: RunKind }

@@ -137,7 +137,7 @@ public struct StartTile: View {
         }
     }
     func door(_ sport: Sport, _ color: Color) -> some View {
-        Link(destination: Address.start(sport)) {
+        Door(Address.start(sport)) {
             VStack(alignment: .leading, spacing: 0) {
                 Image(systemName: sport.symbol).font(.system(size: 27, weight: .bold))
                 Spacer(minLength: 0)
@@ -151,13 +151,13 @@ public struct StartTile: View {
         .accessibilityLabel("Start \(sport.name.lowercased())")
     }
     func small<V: View>(_ url: URL, @ViewBuilder _ label: () -> V) -> some View {
-        Link(destination: url) {
+        Door(url) {
             label().inked(.cream).frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.raised, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
     }
     func running(_ a: Board.Active) -> some View {
-        Link(destination: Address.live) {
+        Door(Address.live) {
             Tile {
                 HStack { Caption(a.sport.name); Spacer(); Image(systemName: a.sport.symbol).font(.system(size: 20, weight: .bold)) }
                 Spacer(minLength: 0)
@@ -181,7 +181,7 @@ public struct ReadyTile: View {
         Tile {
             Caption("Today").inked(.rose)
             Spacer(minLength: 0)
-            Headline(board.isConnected ? Advice(board.snapshot, now: now).title : "Not connected\u{a0}yet", 46).inked(.peach)
+            Headline(board.isConnected ? Advice(board.snapshot, now: now).title : "Not\nconnected", 46).inked(.peach)
         }
     }
 }
@@ -284,7 +284,7 @@ public struct AllTile: View {
         }
     }
     func door(_ sport: Sport, _ color: Color) -> some View {
-        Link(destination: Address.start(sport)) {
+        Door(Address.start(sport)) {
             HStack(spacing: 9) { Image(systemName: sport.symbol).font(.system(size: 22, weight: .bold)); Figure(sport.name, 36) }
                 .inked(.night).frame(maxWidth: .infinity).frame(height: 60)
                 .background(color, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -300,7 +300,7 @@ public struct RingFace: View {
     public var body: some View {
         ZStack {
             Circle().stroke(.primary.opacity(0.25), lineWidth: 5)
-            Circle().trim(from: 0, to: min(1, max(0.02, part))).stroke(.primary, style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90))
+            Circle().trim(from: 0, to: part <= 0 ? 0 : min(1, max(0.02, part))).stroke(.primary, style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90))
             VStack(spacing: 5) {
                 Figure(value, 21)
                 Text(name).font(.sofia(10, .bold)).lineLimit(1)

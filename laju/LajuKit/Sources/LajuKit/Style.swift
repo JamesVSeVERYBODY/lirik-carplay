@@ -55,21 +55,33 @@ public struct Figure: View {
             .minimumScaleFactor(0.5)
             .padding(.top, -size * 0.23)
             .padding(.bottom, -size * 0.28)
+            .padding(.leading, size > 80 ? -size * 0.05 : 0)  // The empty room before the first digit.
     }
 }
 
-/// A headline in the same letters, over one or more lines.
+/// A headline in the same letters, a line for each line of the text. Where it doesn't fit, all lines get smaller together.
 public struct Headline: View {
     let text: String, size: CGFloat
     public init(_ text: String, _ size: CGFloat) { self.text = text; self.size = size }
     public var body: some View {
-        Text(text)
-            .font(.big(size))
-            .lineSpacing(-size * 0.34)
-            .minimumScaleFactor(0.6)
-            .padding(.top, -size * 0.16)
-            .padding(.bottom, -size * 0.1)
+        ViewThatFits(in: .horizontal) { lines(size); lines(size * 0.86); lines(size * 0.72); lines(size * 0.58) }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(text.replacingOccurrences(of: "\n", with: " "))
     }
+    private func lines(_ size: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: -size * 0.32) {
+            ForEach(Array(text.split(separator: "\n").enumerated()), id: \.offset) { Text($0.element).font(.big(size)).lineLimit(1).fixedSize() }
+        }
+        .padding(.top, -size * 0.23)
+        .padding(.bottom, -size * 0.1)
+    }
+}
+
+/// A link. The checks draw pictures, and a link can't be drawn there.
+public struct Door<Label: View>: View {
+    let url: URL, label: Label
+    public init(_ url: URL, @ViewBuilder label: () -> Label) { self.url = url; self.label = label() }
+    public var body: some View { if Previews.isDrawing { label } else { Link(destination: url) { label } } }
 }
 
 public struct Caption: View {
