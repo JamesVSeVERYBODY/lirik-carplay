@@ -1,0 +1,64 @@
+name: Laju
+options:
+  bundleIdPrefix: com.lajuapp
+  deploymentTarget:
+    iOS: "26.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+packages:
+  LajuKit:
+    path: LajuKit
+targets:
+  Laju:
+    type: application
+    platform: iOS
+    sources: [App, Shared]
+    dependencies:
+      - target: LajuWidget
+      - package: LajuKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lajuapp.laju
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: Generated/App-Info.plist
+      properties:
+        CFBundleDisplayName: Laju
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleURLTypes:
+          - CFBundleURLName: com.lajuapp.laju
+            CFBundleURLSchemes: [laju]
+        NSSupportsLiveActivities: true
+        NSSupportsLiveActivitiesFrequentUpdates: true
+        UIBackgroundModes: [location, audio, bluetooth-central]
+        NSLocationWhenInUseUsageDescription: Laju follows your route, pace and distance. In the gym it only keeps the workout running while the phone is locked. Your places stay on this phone.
+        NSBluetoothAlwaysUsageDescription: To read your heart rate from a strap.
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+  LajuWidget:
+    type: app-extension
+    platform: iOS
+    sources: [Widget, Shared]
+    dependencies:
+      - package: LajuKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lajuapp.laju.widget
+    info:
+      path: Generated/Widget-Info.plist
+      properties:
+        CFBundleDisplayName: Laju
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+schemes:
+  Laju:
+    build:
+      targets:
+        Laju: all

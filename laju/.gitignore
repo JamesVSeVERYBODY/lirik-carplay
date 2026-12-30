@@ -1,0 +1,9 @@
+build/
+Payload/
+Generated/
+pictures/
+*.xcodeproj
+*.ipa
+*.log
+.build/
+Package.resolved
