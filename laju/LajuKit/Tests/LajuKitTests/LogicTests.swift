@@ -57,7 +57,9 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(x.zones, [60, 30, 0, 15]); XCTAssertEqual(x.activeMinutes, 130); XCTAssertEqual(x.stamps, ["14:05"]); XCTAssertEqual(x.hours?[7], 500); XCTAssertEqual(x.goal, 81.5)
         d.take(loads: JSON([["date": "2026-12-28", "cardio_load_status": "LOAD_STATUS_NOT_AVAILABLE", "cardio_load": -1.0, "strain": -1.0]] as [[String: Any]]))
         XCTAssertEqual(d.days["2026-12-28"]?.load?.load, 0); XCTAssertNil(d.days["2026-12-28"]?.load?.strain); XCTAssertEqual(d.days["2026-12-28"]?.load?.name, "Still learning")
-        XCTAssertEqual(d.take(energy: JSON([["grade": 8.1, "grade_classification": "GRADE_CLASSIFICATION_STRONG", "hourly_data": (1..<8).map { ["start_time": "2026-12-28T0\($0):00:00", "alertness_level": "ALERTNESS_LEVEL_VERY_LOW"] }]] as [[String: Any]])), 1)
+        let hourly = (1..<8).map { (n: Int) -> [String: String] in ["start_time": "2026-12-28T0\(n):00:00", "alertness_level": "ALERTNESS_LEVEL_VERY_LOW"] }
+        let alert: [String: Any] = ["grade": 8.1, "grade_classification": "GRADE_CLASSIFICATION_STRONG", "hourly_data": hourly]
+        XCTAssertEqual(d.take(energy: JSON([alert])), 1)
         XCTAssertEqual(d.days.values.compactMap(\.energy).first?.hours.first?.level, 2)
         XCTAssertEqual(d.take(bedtimes: JSON([["quality": "CIRCADIAN_BEDTIME_QUALITY_CLEARLY_RECOGNIZABLE", "preferred_sleep_period_start_time": "2026-12-28T15:45:00", "preferred_sleep_period_end_time": "2026-12-28T23:15:00"]])), 1)
         XCTAssertEqual(d.days.values.compactMap(\.bed).first?.isSure, true)
@@ -66,11 +68,19 @@ final class LogicTests: XCTestCase {
     }
 
     func testBandWorkouts() throws {
-        let j = JSON(["id": "2AC312F", "start_time": "2026-12-28T17:00:00", "duration": "PT20M", "calories": 230, "distance": 2500.0, "sport": "RUNNING", "detailed_sport_info": "ROAD_RUNNING", "running_index": 51,
-            "heart_rate": ["average": 140, "maximum": 165], "training_load_pro": ["cardio-load": 33.4],
-            "heart_rate_zones": [["index": 2, "lower-limit": 114, "upper-limit": 133, "in-zone": "PT5M"], ["index": 1, "lower-limit": 95, "upper-limit": 114, "in-zone": "PT15M"]],
-            "samples": [["recording-rate": 60, "sample-type": "0", "data": (0...20).map { $0 == 3 ? "null" : String(120 + $0) }.joined(separator: ",")], ["recording-rate": 60, "sample-type": "10", "data": (0...20).map { String(Double($0) * 125) }.joined(separator: ",")]],
-            "route": [["latitude": -6.2, "longitude": 106.8, "time": "PT0S"], ["latitude": -6.21, "longitude": 106.8, "time": "PT9S"]]] as [String: Any])
+        let beats = (0...20).map { (n: Int) -> String in n == 3 ? "null" : String(120 + n) }.joined(separator: ",")
+        let far = (0...20).map { (n: Int) -> String in String(n * 125) }.joined(separator: ",")
+        let zones: [[String: Any]] = [["index": 2, "lower-limit": 114, "upper-limit": 133, "in-zone": "PT5M"], ["index": 1, "lower-limit": 95, "upper-limit": 114, "in-zone": "PT15M"]]
+        let samples: [[String: Any]] = [["recording-rate": 60, "sample-type": "0", "data": beats], ["recording-rate": 60, "sample-type": "10", "data": far]]
+        let route: [[String: Any]] = [["latitude": -6.2, "longitude": 106.8, "time": "PT0S"], ["latitude": -6.21, "longitude": 106.8, "time": "PT9S"]]
+        var raw: [String: Any] = ["id": "2AC312F", "start_time": "2026-12-28T17:00:00", "duration": "PT20M", "calories": 230, "distance": 2500.0, "sport": "RUNNING", "detailed_sport_info": "ROAD_RUNNING"]
+        raw["running_index"] = 51
+        raw["heart_rate"] = ["average": 140, "maximum": 165]
+        raw["training_load_pro"] = ["cardio-load": 33.4]
+        raw["heart_rate_zones"] = zones
+        raw["samples"] = samples
+        raw["route"] = route
+        let j = JSON(raw)
         let w = try XCTUnwrap(Workout(band: j))
         XCTAssertEqual(w.zones, [900, 300, 0, 0, 0]); XCTAssertEqual(w.splits.map(\.seconds), [480, 480]); XCTAssertEqual(w.route.count, 2)
         XCTAssertEqual(w.band?.load, 33.4); XCTAssertEqual(w.band?.index, 51); XCTAssertEqual(w.pulse?.count, 21); XCTAssertEqual(w.id, Workout(band: j)?.id)
