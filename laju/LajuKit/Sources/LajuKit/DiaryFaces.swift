@@ -285,7 +285,7 @@ public struct DiaryFace: View {
                 if let z = d.zones, z.dropFirst().reduce(0, +) > 0 {
                     SplitBar([.init(name: "Light", value: z[1], color: Zone.colors[1]), .init(name: "Medium", value: z[2], color: Zone.colors[2]), .init(name: "Hard", value: z[3], color: Zone.colors[3])]).padding(.top, 20)
                 }
-                if let s = d.stamps { Text("Sat still for a long time \(s.count == 1 ? "once" : "\(s.count) times"), at \(s.prefix(4).joined(separator: ", ")).").font(.sofia(15)).foregroundStyle(Color.rose).fixedSize(horizontal: false, vertical: true).padding(.top, 14) }
+                if let s = d.stamps { Text("Sat still for too long at \(s.prefix(5).joined(separator: ", ")).").font(.sofia(15)).foregroundStyle(Color.rose).fixedSize(horizontal: false, vertical: true).padding(.top, 14) }
             }
         }
     }
@@ -504,13 +504,13 @@ public struct TrainingFace: View {
     }
     private func totals(_ t: Totals) -> some View {
         HStack(alignment: .top) {
-            Stat(t.count == 1 ? "Workout" : "Workouts", String(t.count), size: 42)
+            Stat(t.count == 1 ? "Workout" : "Workouts", String(t.count), size: 40)
             Spacer(minLength: 8)
-            Stat("Time", Show.short(Int(t.seconds / 60)), size: 42)
+            Stat("Time", Show.short(Int(t.seconds / 60)), size: 40)
             Spacer(minLength: 8)
-            Stat("Distance", String(format: t.meters < 100_000 ? "%.1f" : "%.0f", t.meters / 1000), "km", size: 42)
+            Stat("Distance", String(format: t.meters < 100_000 ? "%.1f" : "%.0f", t.meters / 1000), "km", size: 40)
             Spacer(minLength: 8)
-            Stat("Burned", Show.number(Int(t.calories)), size: 42)
+            Stat("Burned", Show.number(Int(t.calories)), size: 40)
         }
     }
     private func load(_ l: DiaryDay.Load) -> some View {

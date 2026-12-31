@@ -92,7 +92,7 @@ import XCTest
             page(RecoveryFace(today, past: past))
             VStack(spacing: 20) { page(AheadFace(d, now: now)); page(DiaryFace(day: now, now: now, diary: Diary(), goals: Goals(), sessions: [], go: { _ in }, open: { _ in }, detail: { _ in })) }
         }.background(.gray))
-        try draw("training", 1700, 2000, HStack(alignment: .top, spacing: 20) {
+        try draw("training", 1700, 2300, HStack(alignment: .top, spacing: 20) {
             page(TrainingFace(month: now, now: now, diary: d, sessions: all, go: { _ in }, open: { _ in }))
             page(TrendsFace(b, diary: d, sessions: all, now: now, span: .month) { _ in })
             page(TrendsFace(b, diary: d, sessions: all, now: now, span: .year) { _ in })
@@ -101,10 +101,12 @@ import XCTest
         var spin = Live(), aimed = beat, resting = gym
         spin.sport = .badminton; spin.seconds = 2410; spin.calories = 268; spin.aim = Aim(.calories, 400); spin.gps = .off
         aimed.aim = Aim(.distance, 7.5); resting.restFor = 90; resting.aim = Aim(.time, 60)
-        try draw("live2", 1270, h, HStack(spacing: 20) {
+        try draw("live2", 2110, h, HStack(spacing: 20) {
             GymFace(spin, draft: .constant(.init(exercise: "", kg: 0, reps: 1, peak: 0)), last: nil, pause: {}, done: {}, finish: {}).frame(width: w)
             face(aimed).frame(width: w)
             GymFace(resting, draft: .constant(.init(exercise: "Bench press", kg: 62.5, reps: 8, peak: 0)), last: gym.sets[0], pause: {}, done: {}, finish: {}).frame(width: w)
+            ChooseFace(chosen: .constant(.run), kind: .constant(.easy), aim: .constant(Aim(.distance, 7.5)), usesStrap: false, start: {}).frame(width: w).background(Color.ground)
+            ChooseFace(chosen: .constant(.gym), kind: .constant(.free), aim: .constant(nil), usesStrap: false, start: {}).frame(width: w).background(Color.ground)
         })
     }
 }

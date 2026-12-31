@@ -314,7 +314,7 @@ public struct TodayFace: View {
             HStack(spacing: 10) {
                 ForEach([Sport.run, .ride, .gym]) { sport in
                     Button { start(sport) } label: {
-                        HStack(spacing: 8) { Image(systemName: sport.symbol).font(.system(size: 19, weight: .bold)); Text(sport.name).font(.sofia(18, .bold)) }
+                        HStack(spacing: 6) { Image(systemName: sport.symbol).font(.system(size: 17, weight: .bold)); Text(sport.name).font(.sofia(17, .bold)).lineLimit(1) }
                             .foregroundStyle(Color.cream).frame(maxWidth: .infinity).frame(height: 58)
                             .background(Color.raised, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                     }

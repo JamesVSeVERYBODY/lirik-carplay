@@ -80,7 +80,7 @@ public struct PolarAPI {
     public func diary(old: Diary, now: Date = .now) async -> Diary {
         var d = old, parts: [Diary.Part] = []
         let today = Day.key(now), from = Day.key(Day.before(now, days: 27)), range = "from=\(from)&to=\(today)"
-        func ask(_ path: String) async -> Result<JSON, Failure> {
+        @Sendable func ask(_ path: String) async -> Result<JSON, Failure> {
             do { return .success(try await get(path) ?? JSON(nil)) } catch { return .failure(error as? Failure ?? .offline) }
         }
         func note(_ name: String, _ r: Result<JSON, Failure>, _ unit: String, _ take: (JSON) -> Int) {

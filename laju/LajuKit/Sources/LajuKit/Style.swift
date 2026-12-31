@@ -53,6 +53,7 @@ public struct Figure: View {
             .font(.big(size))
             .lineLimit(1)
             .minimumScaleFactor(0.5)
+            .fixedSize(horizontal: false, vertical: true)  // Else a rounded height can cut the text off.
             .padding(.top, -size * 0.23)
             .padding(.bottom, -size * 0.28)
             .padding(.leading, size > 80 ? -size * 0.05 : 0)  // The empty room before the first digit.
