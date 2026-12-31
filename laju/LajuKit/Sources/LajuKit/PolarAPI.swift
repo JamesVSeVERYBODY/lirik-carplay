@@ -76,6 +76,69 @@ public struct PolarAPI {
         return s
     }
 
+    /// Adds to `old` all that Polar has. A part that fails stays as it was.
+    public func diary(old: Diary, now: Date = .now) async -> Diary {
+        var d = old, parts: [Diary.Part] = []
+        let today = Day.key(now), from = Day.key(Day.before(now, days: 27)), range = "from=\(from)&to=\(today)"
+        func ask(_ path: String) async -> Result<JSON, Failure> {
+            do { return .success(try await get(path) ?? JSON(nil)) } catch { return .failure(error as? Failure ?? .offline) }
+        }
+        func note(_ name: String, _ r: Result<JSON, Failure>, _ unit: String, _ take: (JSON) -> Int) {
+            switch r {
+            case .success(let j): let n = take(j); parts.append(.init(name: name, text: n == 0 ? "Nothing yet" : "\(n) \(n == 1 ? unit : unit + "s")"))
+            case .failure(.server(let code)): parts.append(.init(name: name, text: "Error \(code)"))
+            case .failure(let f): parts.append(.init(name: name, text: f == .offline ? "No answer" : "No access"))
+            }
+        }
+        async let activities = ask("users/activities?\(range)&steps=true&activity_zones=true&inactivity_stamps=true")
+        async let nights = ask("users/sleep")
+        async let recharges = ask("users/nightly-recharge")
+        async let loads = ask("users/cardio-load")
+        async let energy = ask("users/sleepwise/alertness")
+        async let bedtimes = ask("users/sleepwise/circadian-bedtime")
+        async let exercises = ask("exercises?samples=true&zones=true&route=true")
+        async let skin = ask("users/biosensing/skintemperature")
+        async let oxygen = ask("users/biosensing/spo2")
+        async let body = ask("users/physical-info")
+        note("Activity", await activities, "day") { d.take(activities: $0) }
+        note("Sleep", await nights, "night") { d.take(nights: $0) }
+        note("Nightly Recharge", await recharges, "night") { d.take(recharges: $0) }
+        note("Cardio load", await loads, "day") { d.take(loads: $0) }
+        note("Alertness", await energy, "day") { d.take(energy: $0) }
+        note("Bedtime", await bedtimes, "day") { d.take(bedtimes: $0) }
+        note("Workouts", await exercises, "workout") { d.take(exercises: $0) }
+        if case .success(let j) = await skin { d.take(skin: j) }
+        if case .success(let j) = await oxygen { d.take(oxygen: j) }
+        if case .success(let j) = await body, !j.fields.isEmpty { d.take(body: j) }
+
+        // The heart rate comes a day at a time. Today and yesterday can still grow.
+        var beats = 0
+        for i in 0..<28 {
+            let key = Day.key(Day.before(now, days: i))
+            if i > 1, d.days[key]?.pulse != nil { beats += 1; continue }
+            if i > 5, d.asked.contains(key) { continue }
+            guard case .success(let j) = await ask("users/continuous-heart-rate/\(key)") else { break }
+            d.take(pulse: j, day: key)
+            d.asked.insert(key)
+            if d.days[key]?.pulse != nil { beats += 1 }
+        }
+        parts.append(.init(name: "Heart rate", text: beats == 0 ? "Nothing yet" : "\(beats) days"))
+
+        // Once: steps and calories of the whole past year, four weeks at a time.
+        if !d.hasOldDays {
+            var isDone = true
+            for i in 1..<13 {
+                let a = Day.key(Day.before(now, days: i * 28 + 27)), b = Day.key(Day.before(now, days: i * 28))
+                guard case .success(let j) = await ask("users/activities?from=\(a)&to=\(b)") else { isDone = false; break }
+                d.take(activities: j)
+            }
+            d.hasOldDays = isDone
+        }
+        d.parts = parts
+        d.fetchedAt = now
+        return d
+    }
+
     /// Weight, birth year and sex, which the calories depend on.
     public func profile(user: String) async -> Profile? {
         guard let j = try? await get("users/\(user)") else { return nil }

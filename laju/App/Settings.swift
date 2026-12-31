@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SettingsScreen: View {
     @Environment(Model.self) private var model
+    @State private var reminds = Reminder.isOn
     var body: some View {
         @Bindable var model = model
         @Bindable var engine = model.engine
@@ -13,6 +14,8 @@ struct SettingsScreen: View {
                 title("Polar")
                 if model.isConnected {
                     row("Connected") { Text(model.snapshot.map { "Updated " + $0.fetchedAt.formatted(.english.hour().minute()) } ?? "").foregroundStyle(Color.rose) }
+                    ForEach(model.diary.parts) { p in HStack { Text(p.name); Spacer(); Text(p.text).foregroundStyle(p.text.hasPrefix("Error") || p.text.hasPrefix("No ") ? Color.warning : Color.rose) }.font(.sofia(16)).frame(height: 32) }
+                    note("Polar Flow still has to be on this phone. It takes the figures off the band, and Laju gets them from there. You don't need to open it.").padding(.top, 8)
                     Button("Disconnect") { model.disconnect() }.font(.sofia(18, .bold)).foregroundStyle(Color.warning).frame(height: 50)
                 } else {
                     Button("Connect Polar") { model.isConnecting = true }.buttonStyle(WideButton(.peach, .night, height: 58)).padding(.top, 12)
@@ -23,6 +26,9 @@ struct SettingsScreen: View {
                 title("Daily goals")
                 stepper("Steps", Show.number(model.goals.steps), $model.goals.steps, 1000...40_000, 500)
                 stepper("Calories", Show.number(model.goals.calories), $model.goals.calories, 1200...6000, 50)
+                title("Bedtime")
+                Toggle("Remind me before bedtime", isOn: Binding(get: { reminds }, set: { on in reminds = on; Task { reminds = await Reminder.turn(on, model.diary.bedtime(.now)) } })).frame(height: 54)
+                note(model.diary.bedtime(.now).map { "Every evening, half an hour before \($0.start.formatted(.english.hour().minute()))." } ?? "It starts when Polar knows your best time to sleep, after about two weeks with the band.")
                 title("You")
                 stepper("Weight", "\(Int(model.profile.weight)) kg", own.weight, 30...200, 1)
                 stepper("Born in", String(model.profile.birthYear), own.birthYear, 1930...2016, 1)
@@ -34,6 +40,7 @@ struct SettingsScreen: View {
                 title("During a workout")
                 Toggle("Voice", isOn: $engine.speaks).frame(height: 54)
                 Toggle("Pause when I stand still", isOn: $engine.autoPauses).frame(height: 54)
+                stepper("Rest between sets", engine.rest == 0 ? "No timer" : Show.clock(Double(engine.rest)), $engine.rest, 0...300, 15)
             }
             .font(.sofia(18)).foregroundStyle(Color.cream).tint(.coral)
             .padding(.horizontal, 24).padding(.vertical, 12)

@@ -12,7 +12,7 @@ struct WorkoutCard: Widget {
                 .widgetURL(Address.live)
         } dynamicIsland: { c in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { VStack(alignment: .leading, spacing: 6) { Text(c.attributes.sport == .gym ? "Burned" : c.attributes.sport == .ride ? "km per hour" : "Pace").font(.sofia(14)); Figure(main(c), 44) }.padding(.leading, 6) }
+                DynamicIslandExpandedRegion(.leading) { VStack(alignment: .leading, spacing: 6) { Text(c.attributes.sport.measure == .calories ? "Burned" : c.attributes.sport.measure == .speed ? "km per hour" : "Pace").font(.sofia(14)); Figure(main(c), 44) }.padding(.leading, 6) }
                 DynamicIslandExpandedRegion(.trailing) { VStack(alignment: .trailing, spacing: 6) { Text(c.state.bpm == nil ? "Time" : "Heart").font(.sofia(14)); if let b = c.state.bpm { Figure(String(b), 44) } else { Clock(state: c.state, size: 44) } }.padding(.trailing, 6) }
                 DynamicIslandExpandedRegion(.bottom) { Row(sport: c.attributes.sport, state: c.state).padding(.horizontal, 6) }
             } compactLeading: {
@@ -33,10 +33,10 @@ struct WorkoutCard: Widget {
 
 enum LajuKitText {
     static func main(_ sport: Sport, _ s: LajuAttributes.ContentState) -> String {
-        switch sport {
-        case .gym, .other: "\(s.calories)"
-        case .ride: String(format: "%.1f", s.kmh)
-        case .run: Show.pace(s.pace)
+        switch sport.measure {
+        case .calories: "\(s.calories)"
+        case .speed: String(format: "%.1f", s.kmh)
+        case .pace: Show.pace(s.pace)
         }
     }
 }
@@ -54,7 +54,7 @@ private struct Row: View {
     let sport: Sport, state: LajuAttributes.ContentState
     var body: some View {
         HStack {
-            if sport.usesGPS { Text("\(Show.km(state.km)) km") } else { Text(state.sets == 1 ? "1 set" : "\(state.sets) sets") }
+            if sport.usesGPS { Text("\(Show.km(state.km)) km") } else if sport != .gym { Clock(state: state, size: 24) } else { Text(state.sets == 1 ? "1 set" : "\(state.sets) sets") }
             Spacer()
             if let r = state.restSince, state.paused == nil { HStack(spacing: 4) { Text("Resting"); Text(r, style: .timer).frame(width: 52, alignment: .leading) } }
             else if state.paused != nil { Text("Paused") } else if let cue = state.cue { Text(cue) }
@@ -70,7 +70,7 @@ private struct Card: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(sport == .gym ? "Burned, kcal" : sport == .ride ? "Speed, km per hour" : "Pace, min per km")
+                Text(sport.measure == .calories ? "Burned, kcal" : sport.measure == .speed ? "Speed, km per hour" : "Pace, min per km")
                 Spacer()
                 if state.bpm != nil { Image(systemName: "heart.fill"); Text("Zone \(state.zone ?? 1)") } else { Text("Time") }
             }

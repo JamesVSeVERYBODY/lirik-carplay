@@ -1,14 +1,21 @@
 import LajuKit
 import SwiftUI
+import UserNotifications
 import WidgetKit
 
 /// Holds what the app knows, and passes it on to the widgets.
 @MainActor @Observable final class Model {
-    enum Page: Hashable { case today, trends, settings }
-    struct Start: Equatable { var sport: Sport, kind: RunKind }
+    enum Page: Hashable { case today, diary, training, trends, settings }
+    struct Start: Equatable { var sport: Sport, kind: RunKind, aim: Aim? }
 
     var page = Page.today
     var isChoosing = false
+    var chosen = Sport.run
+    var day = Date.now
+    var month = Date.now
+    var detail: Detail?
+    /// A workout that was going when the app was closed.
+    var interrupted: Workout?
     var isConnecting = false
     var opened: Workout?
     private(set) var countdown: Start?
@@ -17,7 +24,11 @@ import WidgetKit
     private(set) var isLoading = false
     private(set) var message: String?
     private(set) var snapshot: Snapshot? { didSet { Disk.write(snapshot, "snapshot") } }
-    private(set) var workouts: [Workout] = [] { didSet { Disk.write(workouts, "workouts") } }
+    private(set) var workouts: [Workout] = [] { didSet { Disk.write(workouts, "workouts"); gather() } }
+    private(set) var diary = Diary() { didSet { Disk.write(diary, "diary"); gather() } }
+    /// The phone's workouts and the band's together.
+    private(set) var sessions: [Workout] = []
+    @ObservationIgnored private var isReading = false
     var goals = Goals() { didSet { Disk.write(goals, "goals"); isChanged = true } }
     var profile = Profile() { didSet { Disk.write(profile, "profile"); engine.profile = profile; isChanged = true } }
 
@@ -37,9 +48,13 @@ import WidgetKit
         engine.profile = profile
         // The app was closed in the middle of a workout: keep what there was.
         if let lost: Workout = Disk.read("running") {
-            if lost.seconds > 60 { workouts.append(lost) }
-            Disk.write(Workout?.none, "running")
+            if lost.seconds > 60, Date.now.timeIntervalSince(lost.end) < 4 * 3600 { interrupted = lost } else {
+                if lost.seconds > 60 { workouts.append(lost) }
+                Disk.write(Workout?.none, "running")
+            }
         }
+        diary = Disk.read("diary") ?? Diary()
+        gather()
         door.content = { [weak self] in self?.handoff }
         engine.changed = { [weak self] in self?.reloadWidgets() }
         reloadWidgets()
@@ -58,12 +73,25 @@ import WidgetKit
 
     func reloadWidgets() { door.open(); isChanged = false; WidgetCenter.shared.reloadAllTimelines() }
 
+    private func gather() { sessions = Workout.all(phone: workouts, band: diary.exercises) }
+
+    /// The long story behind the snapshot. It takes more questions, so it isn't asked as often.
+    private func read(force: Bool) async {
+        guard let token, !isReading, force || diary.fetchedAt.map({ Date.now.timeIntervalSince($0) > 900 || Day.key($0) != Day.key(.now) }) ?? true else { return }
+        isReading = true
+        defer { isReading = false }
+        let new = await PolarAPI(token: token).diary(old: diary)
+        guard isConnected else { return }
+        diary = new
+        Reminder.plan(new.bedtime(.now))
+    }
+
     // MARK: Coming and going
 
     func wake() {
         door.open()
         if !engine.isRunning { engine.clearCards() }
-        Task { await refresh(force: false) }
+        Task { await refresh(force: false); await read(force: false) }
     }
     func sleep() {
         if isChanged { reloadWidgets() }
@@ -80,7 +108,7 @@ import WidgetKit
         guard url.scheme == Address.scheme else { return }
         switch url.host() {
         case "start":
-            if let sport = Sport(rawValue: url.lastPathComponent) { begin(sport, .free) } else if !engine.isRunning { isChoosing = true }
+            if let sport = Sport(rawValue: url.lastPathComponent) { begin(sport, .free) } else { choose(.walk) }
         case "trends": page = .trends
         case "today": page = .today
         default: break
@@ -94,10 +122,14 @@ import WidgetKit
             let got = try await login.run(client: client, secret: secret)
             Keychain.save(got.token, for: "token")
             Keychain.save(got.user, for: "user")
+            // The diary stays through signing out, but it belongs to one person.
+            if let last = UserDefaults.standard.string(forKey: "lastUser"), last != got.user { diary = Diary() }
+            UserDefaults.standard.set(got.user, forKey: "lastUser")
             token = got.token
             isConnected = true
             if !UserDefaults.standard.bool(forKey: "ownProfile"), let p = await PolarAPI(token: got.token).profile(user: got.user) { profile = p }
             await refresh(force: true)
+            Task { await read(force: true) }
             return nil
         } catch let e as PolarAPI.Failure {
             return e == .signedOut ? "Polar didn't accept the Client ID or the secret. Copy both again." : e.text
@@ -112,6 +144,8 @@ import WidgetKit
         message = nil
         reloadWidgets()
     }
+
+    func refreshAll() async { await refresh(force: true); await read(force: true) }
 
     func refresh(force: Bool) async {
         guard let token, !isLoading else { return }
@@ -134,14 +168,18 @@ import WidgetKit
 
     // MARK: Workouts
 
+    func choose(_ sport: Sport) { if !engine.isRunning, countdown == nil { chosen = sport; isChoosing = true } }
+
     /// Counts down first, so a tap by mistake can be taken back.
-    func begin(_ sport: Sport, _ kind: RunKind) {
+    func begin(_ sport: Sport, _ kind: RunKind, aim: Aim? = nil) {
         guard !engine.isRunning, countdown == nil else { return }
+        if interrupted != nil { keepInterrupted() }
+        detail = nil
         isChoosing = false
         opened = nil
         isConnecting = false
         engine.prepare(sport)
-        withAnimation { countdown = Start(sport: sport, kind: kind) }
+        withAnimation { countdown = Start(sport: sport, kind: kind, aim: aim) }
     }
     func cancel() {
         countdown = nil
@@ -151,7 +189,7 @@ import WidgetKit
         guard let s = countdown else { return }
         countdown = nil
         let last = workouts.last { $0.sport == s.sport }
-        engine.start(s.sport, s.kind, lastSet: last?.sets.last)
+        engine.start(s.sport, s.kind, aim: s.aim, lastSet: last?.sets.last)
     }
     func finish() {
         guard let done = engine.finish() else { return }
@@ -161,6 +199,20 @@ import WidgetKit
         }
         reloadWidgets()
     }
+    func goOn() {
+        guard let old = interrupted else { return }
+        interrupted = nil
+        engine.resume(old)
+    }
+    func keepInterrupted() {
+        guard let old = interrupted else { return }
+        interrupted = nil
+        workouts.append(old)
+        Disk.write(Workout?.none, "running")
+        reloadWidgets()
+    }
+    /// What the person adds afterwards.
+    func change(_ id: UUID, _ edit: (inout Workout) -> Void) { if let i = workouts.firstIndex(where: { $0.id == id }) { edit(&workouts[i]) } }
     func delete(_ w: Workout) {
         workouts.removeAll { $0.id == w.id }
         opened = nil
@@ -172,7 +224,7 @@ import WidgetKit
         return workouts.reversed().lazy.compactMap { $0.sets.last { $0.exercise.lowercased() == exercise.lowercased() } }.first
     }
     func compare(_ w: Workout) -> String? {
-        guard let i = workouts.firstIndex(where: { $0.id == w.id }), let old = workouts[..<i].last(where: { $0.sport == w.sport && $0.seconds > 300 }), w.seconds > 300 else { return nil }
+        guard let i = sessions.firstIndex(where: { $0.id == w.id }), let old = sessions[..<i].last(where: { $0.sport == w.sport && $0.seconds > 300 }), w.seconds > 300 else { return nil }
         switch w.sport {
         case .run:
             guard let a = w.pace, let b = old.pace, w.meters > 1000, old.meters > 1000 else { return nil }
@@ -182,10 +234,33 @@ import WidgetKit
             guard w.meters > 2000, old.meters > 2000 else { return nil }
             let d = w.kmh - old.kmh
             return abs(d) < 0.1 ? "The same speed as your last ride." : String(format: "%.1f km per hour ", abs(d)) + (d > 0 ? "faster" : "slower") + " than your last ride."
-        case .gym, .other:
+        default:
             let d = Int(w.calories - old.calories)
             return d == 0 ? nil : "\(abs(d)) kcal \(d > 0 ? "more" : "less") than last time."
         }
+    }
+}
+
+/// Tells you every evening when it is time for bed.
+enum Reminder {
+    static var isOn: Bool { UserDefaults.standard.bool(forKey: "bedtime") }
+    static func turn(_ on: Bool, _ bed: DiaryDay.Bed?) async -> Bool {
+        var isAllowed = on
+        if on { isAllowed = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false }
+        UserDefaults.standard.set(isAllowed, forKey: "bedtime")
+        plan(bed)
+        return isAllowed
+    }
+    static func plan(_ bed: DiaryDay.Bed?) {
+        let center = UNUserNotificationCenter.current()
+        guard isOn, let bed else { if !isOn { center.removePendingNotificationRequests(withIdentifiers: ["bedtime"]) }; return }
+        let c = UNMutableNotificationContent()
+        c.title = "Time to wind down"
+        c.body = "Your best time to sleep is \(bed.start.formatted(.english.hour().minute()))."
+        c.sound = .default
+        // It comes back every day, also when the app isn't opened.
+        let at = Calendar.current.dateComponents([.hour, .minute], from: bed.start.addingTimeInterval(-1800))
+        center.add(UNNotificationRequest(identifier: "bedtime", content: c, trigger: UNCalendarNotificationTrigger(dateMatching: at, repeats: true)))
     }
 }
 

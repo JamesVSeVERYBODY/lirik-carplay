@@ -37,6 +37,8 @@ struct RootView: View {
             if model.engine.isRunning { LiveScreen() } else {
                 TabView(selection: $model.page) {
                     Tab("Today", systemImage: "sun.max.fill", value: Model.Page.today) { TodayScreen() }
+                    Tab("Diary", systemImage: "book.fill", value: Model.Page.diary) { DiaryScreen() }
+                    Tab("Training", systemImage: "calendar", value: Model.Page.training) { TrainingScreen() }
                     Tab("Trends", systemImage: "chart.xyaxis.line", value: Model.Page.trends) { TrendsScreen() }
                     Tab("Settings", systemImage: "gearshape.fill", value: Model.Page.settings) { SettingsScreen() }
                 }
@@ -46,5 +48,10 @@ struct RootView: View {
         .sheet(isPresented: $model.isChoosing) { ChooseSheet() }
         .sheet(item: $model.opened) { SummarySheet(workout: $0) }
         .sheet(isPresented: $model.isConnecting) { ConnectSheet() }
+        .sheet(item: $model.detail) { DetailSheet(detail: $0) }
+        .alert(model.interrupted.map { "\($0.sport.name) was cut off at \($0.end.formatted(.english.hour().minute()))" } ?? "", isPresented: Binding(get: { model.interrupted != nil && model.countdown == nil }, set: { _ in })) {
+            Button("Keep going") { model.goOn() }
+            Button("Save it") { model.keepInterrupted() }
+        } message: { Text("Laju was closed in the middle of it. If you're still at it, the clock counts the time in between.") }
     }
 }

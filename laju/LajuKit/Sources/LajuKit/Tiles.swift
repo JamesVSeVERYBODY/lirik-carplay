@@ -217,7 +217,7 @@ public struct HeartTile: View {
 public struct WeekTile: View {
     let board: Board, now: Date
     public init(_ board: Board, now: Date) { self.board = board; self.now = now }
-    static func color(_ s: Sport) -> Color { switch s { case .run: .coral; case .gym: .amber; case .ride: .lagoon; case .other: .rose } }
+    static func color(_ s: Sport) -> Color { switch s { case .run, .treadmill: .coral; case .gym, .hiit: .amber; case .ride, .spin, .swim: .lagoon; case .walk, .hike: .peach; default: .rose } }
     public var body: some View {
         let week = board.week(now), days = (0..<7).reversed().map { Day.before(now, days: $0) }
         Tile {

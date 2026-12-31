@@ -77,12 +77,35 @@ import XCTest
             GymFace(gym, draft: .constant(.init(exercise: "Bench press", kg: 62.5, reps: 8, peak: 0)), last: gym.sets[0], pause: {}, done: {}, finish: {}).frame(width: w)
             GymFace(strapped, draft: .constant(.init(exercise: "Deadlift", kg: 102.5, reps: 12, peak: 0)), last: nil, pause: {}, done: {}, finish: {}).frame(width: w)
         })
-        try draw("app", 1700, 1000, HStack(alignment: .top, spacing: 20) {
+        try draw("app", 2100, 1000, HStack(alignment: .top, spacing: 20) {
             TodayFace(b, now: now, message: nil, start: { _ in }, plan: { _ in }).padding(24).frame(width: w, height: 700).background(Color.ground)
             SummaryFace(run, compare: "14 seconds per km faster than your last run.", profile: Profile()).padding(24).frame(width: w).background(Color.ground)
             SummaryFace(lift, compare: nil, profile: Profile()).padding(24).frame(width: w).background(Color.ground)
-            TrendsFace(b, workouts: [run, run, run, lift], open: { _ in }).padding(24).frame(width: w).background(Color.ground)
+            ShareFace(run); ShareFace(lift)
         }.background(.gray))
+        let d = Previews.diary(now), all = Previews.sessions(now), today = d.days[Day.key(now)]!, past = d.last(28, until: now)
+        func page(_ v: some View) -> some View { v.padding(24).frame(width: w).background(Color.ground) }
+        try draw("diary", 2110, 1500, HStack(alignment: .top, spacing: 20) {
+            page(DiaryFace(day: now, now: now, diary: d, goals: Goals(), sessions: all, go: { _ in }, open: { _ in }, detail: { _ in }))
+            page(DiaryFace(day: Day.before(now, days: 1), now: now, diary: d, goals: Goals(), sessions: all, go: { _ in }, open: { _ in }, detail: { _ in }))
+            page(SleepFace(today, past: past, bed: today.bed))
+            page(RecoveryFace(today, past: past))
+            VStack(spacing: 20) { page(AheadFace(d, now: now)); page(DiaryFace(day: now, now: now, diary: Diary(), goals: Goals(), sessions: [], go: { _ in }, open: { _ in }, detail: { _ in })) }
+        }.background(.gray))
+        try draw("training", 1700, 2000, HStack(alignment: .top, spacing: 20) {
+            page(TrainingFace(month: now, now: now, diary: d, sessions: all, go: { _ in }, open: { _ in }))
+            page(TrendsFace(b, diary: d, sessions: all, now: now, span: .month) { _ in })
+            page(TrendsFace(b, diary: d, sessions: all, now: now, span: .year) { _ in })
+            page(TrainingFace(month: now, now: now, diary: Diary(), sessions: [], go: { _ in }, open: { _ in }))
+        }.background(.gray))
+        var spin = Live(), aimed = beat, resting = gym
+        spin.sport = .badminton; spin.seconds = 2410; spin.calories = 268; spin.aim = Aim(.calories, 400); spin.gps = .off
+        aimed.aim = Aim(.distance, 7.5); resting.restFor = 90; resting.aim = Aim(.time, 60)
+        try draw("live2", 1270, h, HStack(spacing: 20) {
+            GymFace(spin, draft: .constant(.init(exercise: "", kg: 0, reps: 1, peak: 0)), last: nil, pause: {}, done: {}, finish: {}).frame(width: w)
+            face(aimed).frame(width: w)
+            GymFace(resting, draft: .constant(.init(exercise: "Bench press", kg: 62.5, reps: 8, peak: 0)), last: gym.sets[0], pause: {}, done: {}, finish: {}).frame(width: w)
+        })
     }
 }
 #endif

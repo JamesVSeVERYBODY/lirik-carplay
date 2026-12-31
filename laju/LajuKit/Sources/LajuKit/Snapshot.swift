@@ -76,17 +76,36 @@ public struct Snapshot: Codable, Equatable {
 }
 
 public enum Sport: String, Codable, CaseIterable, Identifiable {
-    case run, ride, gym, other
+    case run, ride, gym, walk, hike, treadmill, spin, football, badminton, basketball, tennis, swim, hiit, yoga, other
+    /// What the large figure shows.
+    public enum Measure { case pace, speed, calories }
+
     public var id: String { rawValue }
-    public var name: String { switch self { case .run: "Run"; case .ride: "Ride"; case .gym: "Gym"; case .other: "Other" } }
-    public var symbol: String { switch self { case .run: "figure.run"; case .ride: "bicycle"; case .gym: "dumbbell.fill"; case .other: "figure.mixed.cardio" } }
-    public var usesGPS: Bool { self == .run || self == .ride }
+    public var name: String { switch self { case .spin: "Indoor ride"; case .hiit: "HIIT"; default: rawValue.capitalized } }
+    public var symbol: String {
+        switch self {
+        case .run: "figure.run"; case .ride: "bicycle"; case .gym: "dumbbell.fill"; case .walk: "figure.walk"; case .hike: "figure.hiking"
+        case .treadmill: "figure.run.treadmill"; case .spin: "figure.indoor.cycle"; case .football: "figure.indoor.soccer"; case .badminton: "figure.badminton"
+        case .basketball: "figure.basketball"; case .tennis: "figure.tennis"; case .swim: "figure.pool.swim"; case .hiit: "figure.highintensity.intervaltraining"
+        case .yoga: "figure.yoga"; case .other: "figure.mixed.cardio"
+        }
+    }
+    public var usesGPS: Bool { [.run, .ride, .walk, .hike].contains(self) }
+    public var measure: Measure { self == .ride ? .speed : usesGPS ? .pace : .calories }
 
     public init(polar name: String) {
         let n = name.uppercased()
-        if n.contains("RUNNING") || n.contains("JOGGING") || n == "TREADMILL" { self = .run }
-        else if n.contains("CYCLING") || n.contains("BIKING") { self = .ride }
-        else if n.contains("STRENGTH") || n.contains("FITNESS") || n.contains("CORE") || n.contains("BODYBUILDING") || n.contains("CROSS_TRAINING") { self = .gym }
+        func has(_ words: String...) -> Bool { words.contains { n.contains($0) } }
+        if has("TREADMILL") { self = .treadmill }
+        else if has("RUNNING", "JOGGING") { self = .run }
+        else if has("INDOOR_CYCLING", "SPINNING") { self = .spin }
+        else if has("CYCLING", "BIKING") { self = .ride }
+        else if has("WALKING") { self = .walk } else if has("HIKING", "TREKKING") { self = .hike }
+        else if has("SOCCER", "FUTSAL", "FOOTBALL") { self = .football } else if has("BASKETBALL") { self = .basketball }
+        else if has("BADMINTON") { self = .badminton } else if has("TENNIS") && !has("TABLE") { self = .tennis }
+        else if has("SWIMMING") { self = .swim } else if has("HIIT", "HIGH_INTENSITY") { self = .hiit }
+        else if has("YOGA", "PILATES", "STRETCHING") { self = .yoga }
+        else if has("STRENGTH", "FITNESS", "CORE", "BODYBUILDING", "CROSS_TRAINING") { self = .gym }
         else { self = .other }
     }
 }

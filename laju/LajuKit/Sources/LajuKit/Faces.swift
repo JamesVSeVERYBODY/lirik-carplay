@@ -21,6 +21,8 @@ public struct Live: Equatable {
     public var trace: [Int] = []       // One for each second, the last minute.
     public var sets: [Workout.GymSet] = []
     public var restedFor: Double?      // Seconds since the last set.
+    public var restFor: Double?        // Seconds to rest.
+    public var aim: Aim?
     public init() {}
 
     public var pace: Double? { kmh > 1.2 ? 3600 / kmh : nil }
@@ -29,6 +31,7 @@ public struct Live: Equatable {
         guard let z = zone, let t = target else { return nil }
         return z > t ? "Ease off" : z < t ? "Pick it up" : "On target"
     }
+    public var aimed: Double? { aim.map { $0.part(seconds: seconds, meters: meters, calories: calories) } }
     public var ground: Color { bpm == nil ? .amber : Zone.color(zone) }
     public var ink: Color { bpm == nil ? .night : Zone.ink(zone) }
     var title: String { isAutoPaused ? "Paused, waiting for you" : isPaused ? "Paused" : (sport == .run && kind != .free ? "\(kind.name) run" : sport.name) }
@@ -68,6 +71,19 @@ struct ZoneScale: View {
     }
 }
 
+/// How much of the aim is done.
+struct AimLine: View {
+    let live: Live
+    var body: some View {
+        if let aim = live.aim, let part = live.aimed {
+            HStack(spacing: 12) {
+                Meter(part, ink: live.ink, dim: live.ink.opacity(0.16)).frame(height: 10)
+                Text(part >= 1 ? "\(aim.text) done" : aim.text).font(.sofia(16, .heavy)).lineLimit(1).fixedSize()
+            }
+        }
+    }
+}
+
 struct Stat: View {
     let name: String, value: String, unit: String, size: CGFloat
     init(_ name: String, _ value: String, _ unit: String = "", size: CGFloat = 46) { self.name = name; self.value = value; self.unit = unit; self.size = size }
@@ -96,7 +112,7 @@ public struct RoadFace<Map: View>: View {
                 Text(live.gps == .good ? "GPS good" : live.gps == .off ? "No location" : "Finding GPS")
             }
             .font(.sofia(18, .bold)).lineLimit(1)
-            Text(live.sport == .ride ? "Speed, km per hour" : "Pace, min per km").font(.sofia(18, .bold)).padding(.top, 14)
+            Text(live.sport.measure == .speed ? "Speed, km per hour" : "Pace, min per km").font(.sofia(18, .bold)).padding(.top, 14)
             Figure(live.sport == .ride ? String(format: "%.1f", live.kmh) : Show.pace(live.pace), live.bpm == nil ? 216 : 190).padding(.top, 14)
             if let bpm = live.bpm {
                 HStack(alignment: .lastTextBaseline, spacing: 12) {
@@ -119,6 +135,7 @@ public struct RoadFace<Map: View>: View {
                 Stat("Burned", String(Int(live.calories)), size: 40)
             }
             .padding(.top, 22)
+            if live.aim != nil { AimLine(live: live).padding(.top, 18) }
             map.frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .padding(.vertical, 16)
@@ -139,7 +156,7 @@ public struct RoadFace<Map: View>: View {
     }
 }
 
-/// The gym: what you have burned, the sets, and the rest between them.
+/// Indoors: what you have burned, and in the gym the sets and the rest between them.
 public struct GymFace: View {
     let live: Live, last: Workout.GymSet?
     @Binding var draft: Workout.GymSet
@@ -150,9 +167,9 @@ public struct GymFace: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(live.isPaused ? "Gym, paused" : "Gym")
+                Text(live.sport.name + (live.isPaused ? ", paused" : ""))
                 Spacer()
-                Text(Show.clock(live.seconds))
+                if live.sport == .gym { Text(Show.clock(live.seconds)) }
             }
             .font(.sofia(18, .bold))
             Text(live.bpm == nil ? "Burned, about" : "Burned").font(.sofia(18, .bold)).padding(.top, 14)
@@ -168,6 +185,35 @@ public struct GymFace: View {
                 }
             }
             .padding(.top, 14)
+            if live.aim != nil { AimLine(live: live).padding(.top, 20) }
+            if live.gps == .off { Text("Allow location in Settings, or iOS stops Laju when the phone locks.").font(.sofia(15, .bold)).fixedSize(horizontal: false, vertical: true).padding(.top, 14) }
+            if live.sport == .gym { lifting } else { plain }
+            HStack(spacing: 10) {
+                if live.isPaused {
+                    Button("Resume", action: pause).buttonStyle(WideButton(live.ink, live.ground))
+                    Button("Finish", action: finish).buttonStyle(WideButton(live.ink, live.ground, outline: true))
+                } else {
+                    if live.sport == .gym { Button("Done with set \(live.sets.count + 1)", action: done).buttonStyle(WideButton(live.ink, live.ground)) }
+                    Button("Pause", action: pause).buttonStyle(WideButton(live.ink, live.ground, outline: live.sport == .gym)).frame(maxWidth: live.sport == .gym ? 120 : .infinity)
+                }
+            }
+        }
+        .foregroundStyle(live.ink)
+        .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 8)
+        .background(live.ground.ignoresSafeArea())
+        .animation(.easeInOut(duration: 0.5), value: live.zone)
+    }
+    var plain: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Time").font(.sofia(18, .bold)).padding(.top, 34)
+            Figure(Show.clock(live.seconds), 150).padding(.top, 14)
+            if live.bpm != nil { ZoneScale(live: live).padding(.top, 34) }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+    var lifting: some View {
+        VStack(alignment: .leading, spacing: 0) {
             VStack(spacing: 0) {
                 Group {
                     if Previews.isDrawing { Text(draft.exercise).frame(maxWidth: .infinity, alignment: .leading) }
@@ -186,26 +232,13 @@ public struct GymFace: View {
             HStack {
                 Text(live.sets.isEmpty ? "No sets yet" : live.sets.count == 1 ? "1 set" : "\(live.sets.count) sets")
                 Spacer()
-                if let r = live.restedFor { Text("Resting \(Show.clock(r))") }
+                if let r = live.restedFor { if let all = live.restFor { Text(r < all ? "Rest \(Show.clock(all - r))" : "Rest is over") } else { Text("Resting \(Show.clock(r))") } }
             }
             .font(.sofia(18, .bold)).padding(.top, 18)
             Group { if Previews.isDrawing { sets } else { ScrollView { sets } } }
             .frame(maxHeight: .infinity, alignment: .top)
             .padding(.vertical, 6)
-            HStack(spacing: 10) {
-                if live.isPaused {
-                    Button("Resume", action: pause).buttonStyle(WideButton(live.ink, live.ground))
-                    Button("Finish", action: finish).buttonStyle(WideButton(live.ink, live.ground, outline: true))
-                } else {
-                    Button("Done with set \(live.sets.count + 1)", action: done).buttonStyle(WideButton(live.ink, live.ground))
-                    Button("Pause", action: pause).buttonStyle(WideButton(live.ink, live.ground, outline: true)).frame(width: 120)
-                }
-            }
         }
-        .foregroundStyle(live.ink)
-        .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 8)
-        .background(live.ground.ignoresSafeArea())
-        .animation(.easeInOut(duration: 0.5), value: live.zone)
     }
     var sets: some View {
         VStack(spacing: 0) {
@@ -232,9 +265,9 @@ public struct GymFace: View {
 }
 
 public struct TodayFace: View {
-    let board: Board, now: Date, message: String?, start: (Sport) -> Void, plan: (RunKind) -> Void
-    public init(_ board: Board, now: Date, message: String?, start: @escaping (Sport) -> Void, plan: @escaping (RunKind) -> Void) {
-        self.board = board; self.now = now; self.message = message; self.start = start; self.plan = plan
+    let board: Board, now: Date, message: String?, start: (Sport) -> Void, plan: (RunKind) -> Void, detail: (Detail) -> Void
+    public init(_ board: Board, now: Date, message: String?, start: @escaping (Sport) -> Void, plan: @escaping (RunKind) -> Void, detail: @escaping (Detail) -> Void = { _ in }) {
+        self.board = board; self.now = now; self.message = message; self.start = start; self.plan = plan; self.detail = detail
     }
     public var body: some View {
         let s = board.snapshot, advice = Advice(s, now: now)
@@ -243,9 +276,16 @@ public struct TodayFace: View {
             Headline(advice.title, 92).foregroundStyle(Color.peach).padding(.top, 14)
             Text(message ?? advice.reason).font(.sofia(18)).foregroundStyle(message == nil ? Color.cream : Color.warning).fixedSize(horizontal: false, vertical: true).padding(.top, 16)
             VStack(spacing: 0) {
-                signal("HRV", s?.recharge?.hrv, "ms", s?.history.compactMap(\.hrv) ?? [])
-                signal("Resting heart", s?.recharge?.resting, "bpm", s?.history.compactMap(\.resting) ?? [], lowIsGood: true)
-                signal("Sleep", s?.night?.asleep, "", s?.history.compactMap(\.asleep) ?? [])
+                Button { if let d = s?.recharge?.day { detail(.recovery(d)) } } label: {
+                    VStack(spacing: 0) {
+                        signal("HRV", s?.recharge?.hrv, "ms", s?.history.compactMap(\.hrv) ?? [])
+                        signal("Resting heart", s?.recharge?.resting, "bpm", s?.history.compactMap(\.resting) ?? [], lowIsGood: true)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Button { if let d = s?.night?.day { detail(.sleep(d)) } } label: { signal("Sleep", s?.night?.asleep, "", s?.history.compactMap(\.asleep) ?? []).contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
             }
             .padding(.top, 16)
             if (s?.history.count ?? 0) > 7 { Text("The lighter part of each bar is your usual.").font(.sofia(15)).foregroundStyle(Color.rose).padding(.top, 2) }
@@ -280,6 +320,11 @@ public struct TodayFace: View {
                     }
                     .buttonStyle(.plain)
                 }
+                Button { start(.other) } label: {
+                    Image(systemName: "ellipsis").font(.system(size: 19, weight: .bold)).foregroundStyle(Color.cream).frame(width: 52, height: 58)
+                        .background(Color.raised, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                }
+                .buttonStyle(.plain).accessibilityLabel("Other sports")
             }
             .padding(.top, 12)
         }
@@ -313,9 +358,9 @@ public struct SummaryFace: View {
     let workout: Workout, compare: String?, profile: Profile
     public init(_ workout: Workout, compare: String?, profile: Profile) { self.workout = workout; self.compare = compare; self.profile = profile }
     public var body: some View {
-        let w = workout, road = w.sport.usesGPS
+        let w = workout, road = w.sport.usesGPS && w.meters > 0
         VStack(alignment: .leading, spacing: 0) {
-            Text("\(w.sport.name), \(w.start.formatted(.english.weekday(.wide).day().month(.wide).hour().minute()))").font(.sofia(17)).foregroundStyle(Color.rose).lineLimit(1).minimumScaleFactor(0.7)
+            Text("\(w.name), \(w.start.formatted(.english.weekday(.wide).day().month(.wide).hour().minute()))").font(.sofia(17)).foregroundStyle(Color.rose).lineLimit(1).minimumScaleFactor(0.7)
             HStack(alignment: .bottom) {
                 HStack(alignment: .lastTextBaseline, spacing: 5) {
                     Figure(road ? Show.km(w.meters / 1000) : String(Int(w.calories)), 92)
@@ -324,7 +369,7 @@ public struct SummaryFace: View {
                 .foregroundStyle(Color.peach)
                 Spacer(minLength: 14)
                 Stat("Time", Show.clock(w.seconds), size: 36)
-                if road { if w.sport == .run { Stat("Pace", Show.pace(w.pace), size: 36).padding(.leading, 12) } else { Stat("Speed", String(format: "%.1f", w.kmh), size: 36).padding(.leading, 12) } }
+                if road { if w.sport.measure == .pace { Stat("Pace", Show.pace(w.pace), size: 36).padding(.leading, 12) } else { Stat("Speed", String(format: "%.1f", w.kmh), size: 36).padding(.leading, 12) } }
             }
             .padding(.top, 20)
             if w.route.count > 2 { RouteShape(w.route).frame(height: 160).padding(.top, 14) }
@@ -337,6 +382,17 @@ public struct SummaryFace: View {
             .padding(.top, 20)
             Text(w.isFromBand ? "Calories from your Polar band." : "Calories are an estimate. The band's own figure takes over after it syncs, if it recorded this workout.")
                 .font(.sofia(14)).foregroundStyle(Color.rose).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
+            if let a = w.asleep, a > 60 { Text("iOS stopped Laju for \(Show.short(Int(a / 60))) of this workout. The time is right, the rest may be low.").font(.sofia(14)).foregroundStyle(Color.warning).fixedSize(horizontal: false, vertical: true).padding(.top, 8) }
+            if let a = w.aim { let part = a.part(seconds: w.seconds, meters: w.meters, calories: w.calories); Fact("Aim, \(a.text)", part >= 1 ? "Reached" : "\(Int(part * 100))%").padding(.top, 6) }
+            if w.band?.load != nil || w.band?.index != nil || w.band?.fat != nil {
+                HStack(spacing: 24) {
+                    if let l = w.band?.load, l > 0 { Stat("Cardio load", String(Int(l.rounded())), size: 36) }
+                    if let i = w.band?.index { Stat("Running index", String(i), size: 36) }
+                    if let f = w.band?.fat { Stat("From fat", "\(f)%", size: 36) }
+                }
+                .padding(.top, 20)
+            }
+            if let p = w.pulse { PulseChart(p).frame(height: 80).padding(.top, 20) }
             if w.splits.count > 0 { splits.padding(.top, 18) }
             if w.zones.reduce(0, +) > 30 { zones.padding(.top, 18) }
             if !w.laps.isEmpty { laps.padding(.top, 18) }
@@ -399,46 +455,66 @@ public struct SummaryFace: View {
 }
 
 public struct TrendsFace: View {
-    let board: Board, workouts: [Workout], open: (Workout) -> Void
-    public init(_ board: Board, workouts: [Workout], open: @escaping (Workout) -> Void) { self.board = board; self.workouts = workouts; self.open = open }
+    public enum Span: Int, CaseIterable, Identifiable {
+        case month = 28, quarter = 91, year = 364
+        public var id: Int { rawValue }
+        public var name: String { switch self { case .month: "4 weeks"; case .quarter: "3 months"; case .year: "A year" } }
+    }
+    let board: Board, diary: Diary, sessions: [Workout], now: Date, span: Span, change: (Span) -> Void
+    public init(_ board: Board, diary: Diary, sessions: [Workout], now: Date, span: Span, change: @escaping (Span) -> Void) {
+        self.board = board; self.diary = diary; self.sessions = sessions; self.now = now; self.span = span; self.change = change
+    }
     public var body: some View {
-        let h = board.snapshot?.history ?? [], hrv = h.compactMap(\.hrv), rest = h.compactMap(\.resting), asleep = h.compactMap(\.asleep)
-        let runs = workouts.filter { $0.sport == .run && $0.meters > 1500 }.suffix(20), load = board.snapshot?.load ?? []
+        let days = diary.last(span.rawValue, until: now)
+        let hrv = days.compactMap { $0.recharge?.hrv }.filter { $0 > 0 }, rest = days.compactMap { $0.recharge?.resting }.filter { $0 > 0 }, asleep = days.compactMap { $0.sleep?.night.asleep }
+        let breath = days.compactMap { $0.recharge?.breathing }, from = Day.before(now, days: span.rawValue)
+        let runs = sessions.filter { $0.sport == .run && $0.meters > 1500 && $0.start > from }
         VStack(alignment: .leading, spacing: 0) {
             Headline("Trends", 72).foregroundStyle(Color.peach)
+            HStack(spacing: 8) {
+                ForEach(Span.allCases) { s in
+                    Button { change(s) } label: {
+                        Text(s.name).font(.sofia(17, .bold)).foregroundStyle(s == span ? Color.night : Color.cream).frame(maxWidth: .infinity).frame(height: 44)
+                            .background(s == span ? Color.peach : Color.raised, in: Capsule())
+                    }
+                    .buttonStyle(.plain).accessibilityAddTraits(s == span ? .isSelected : [])
+                }
+            }
+            .padding(.top, 14)
+            bars("Steps", days.map { Double($0.steps ?? 0) }, .peach, Double(board.goals.steps)) { Show.number(Int($0)) + " a day" }
+            bars("Burned", days.map { Double($0.calories ?? 0) }, .coral, nil) { Show.number(Int($0)) + " kcal a day" }
             if hrv.count > 2 { chart("HRV", "\(hrv.last!) ms", hrv.map { Double($0) }, .peach, Advice.Usual(hrv)) }
             if rest.count > 2 { chart("Resting heart", "\(rest.last!) bpm", rest.map { Double($0) }, .coral, Advice.Usual(rest)) }
             if asleep.count > 2 { chart("Sleep", Show.hours(asleep.last!), asleep.map { Double($0) }, .lagoon, Advice.Usual(asleep)) }
-            if load.count > 6 { chart("Training load", String(Int(load.last!.load)), load.suffix(28).map(\.load), .amber, nil) }
+            if breath.count > 2 { chart("Breathing at night", String(format: "%.1f a minute", breath.last!), breath, .rose, nil) }
             // Upside down, so that higher is faster.
             if runs.count > 2 { chart("Run pace, higher is faster", Show.pace(runs.last!.pace), runs.map { -($0.pace ?? 0) }, Color(hex: 0xf0675a), nil) }
-            if hrv.count <= 2 && runs.count <= 2 { Text("Your nights and workouts collect here. Come back after a few days with the band.").font(.sofia(18)).padding(.top, 14) }
-            Text("Workouts").font(.sofia(22, .heavy)).padding(.top, 30)
-            if workouts.isEmpty { Text("None yet").font(.sofia(17)).foregroundStyle(Color.rose).padding(.top, 8) }
-            ForEach(workouts.reversed()) { w in
-                Button { open(w) } label: {
-                    HStack(spacing: 14) {
-                        Image(systemName: w.sport.symbol).font(.system(size: 19, weight: .bold)).foregroundStyle(WeekTile.color(w.sport)).frame(width: 30)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(w.sport.usesGPS ? "\(w.sport.name) \(Show.km(w.meters / 1000)) km" : w.sport.name).font(.sofia(18, .bold))
-                            Text(w.start, format: .english.weekday().day().month()).font(.sofia(15)).foregroundStyle(Color.rose)
-                        }
-                        Spacer()
-                        VStack(alignment: .trailing, spacing: 1) { Text(Show.clock(w.seconds)).font(.sofia(18, .bold)); Text("\(Int(w.calories)) kcal").font(.sofia(15)).foregroundStyle(Color.rose) }
-                    }
-                    .frame(height: 62).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
+            if hrv.count <= 2 && !days.contains(where: { $0.steps != nil }) { Text("Your days and nights collect here. Come back after a few days with the band.").font(.sofia(18)).padding(.top, 22) }
+            else if span != .month { Text("Polar gives a year of steps, but only four weeks of nights. From now on Laju keeps them all.").font(.sofia(15)).foregroundStyle(Color.rose).fixedSize(horizontal: false, vertical: true).padding(.top, 26) }
         }
         .foregroundStyle(Color.cream)
         .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+    @ViewBuilder func bars(_ name: String, _ values: [Double], _ color: Color, _ goal: Double?, _ text: (Double) -> String) -> some View {
+        // Today isn't over yet, so it doesn't count for the average.
+        let known = values.dropLast().filter { $0 > 0 }, average = known.reduce(0, +) / Double(max(1, known.count))
+        if known.count > 2 {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .lastTextBaseline) { Text(name).font(.sofia(19, .bold)); Spacer(); Text(text(average)).font(.sofia(18, .heavy)) }
+                Bars(span == .year ? Self.weeks(values) : values, color: color, goal: goal).frame(height: 76)
+            }
+            .padding(.top, 28)
+        }
+    }
+    /// A year is too long for a bar a day.
+    static func weeks(_ values: [Double]) -> [Double] {
+        stride(from: 0, to: values.count, by: 7).map { let part = values[$0..<min(values.count, $0 + 7)].filter { $0 > 0 }; return part.isEmpty ? 0 : part.reduce(0, +) / Double(part.count) }
     }
     func chart(_ name: String, _ value: String, _ values: [Double], _ color: Color, _ usual: Advice.Usual?) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .lastTextBaseline) { Text(name).font(.sofia(19, .bold)); Spacer(); Figure(value, 34) }
             LineChart(values, color: color, usual: usual, dot: true).frame(height: 70)
         }
-        .padding(.top, 26)
+        .padding(.top, 28)
     }
 }

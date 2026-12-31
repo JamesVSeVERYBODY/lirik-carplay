@@ -18,6 +18,12 @@ import UIKit
     @ObservationIgnored private var workout = Workout(sport: .run, start: .now)
     @ObservationIgnored private var track = Track()
     @ObservationIgnored private var wantsPlace = false
+    /// Keeps the app running behind the Lock Screen, also with the location allowed only while the app is in use.
+    @ObservationIgnored private var background: CLBackgroundActivitySession?
+    @ObservationIgnored private var base = (meters: 0.0, climb: 0.0)  // From before the app was closed in the middle.
+    @ObservationIgnored private var told = 0       // How much of the aim was announced: 1 is half, 2 is all.
+    @ObservationIgnored private var hasRested = false
+    @ObservationIgnored private var tracedAt = Date.distantPast
     @ObservationIgnored private var origin: CLLocation?
     @ObservationIgnored private var fixedAt = Date.distantPast
     @ObservationIgnored private var clock: Timer?
@@ -39,6 +45,9 @@ import UIKit
     var speaks: Bool { get { access(keyPath: \.speaks); return !UserDefaults.standard.bool(forKey: "silent") } set { withMutation(keyPath: \.speaks) { UserDefaults.standard.set(!newValue, forKey: "silent") } } }
     var autoPauses: Bool { get { access(keyPath: \.autoPauses); return !UserDefaults.standard.bool(forKey: "noAutoPause") } set { withMutation(keyPath: \.autoPauses) { UserDefaults.standard.set(!newValue, forKey: "noAutoPause") } } }
 
+    /// Seconds of rest between sets. 0 counts up without an end.
+    var rest: Int { get { access(keyPath: \.rest); return UserDefaults.standard.object(forKey: "rest") as? Int ?? 90 } set { withMutation(keyPath: \.rest) { UserDefaults.standard.set(newValue, forKey: "rest") } } }
+
     override init() {
         super.init()
         places.delegate = self
@@ -58,33 +67,65 @@ import UIKit
         live.sport = sport
         live.maxBpm = profile.maxBpm()
         if places.authorizationStatus == .notDetermined { places.requestWhenInUseAuthorization() }
-        // In the gym the place doesn't matter, but without it iOS stops the app, and the card, once the phone locks.
-        places.desiredAccuracy = sport.usesGPS ? kCLLocationAccuracyBest : kCLLocationAccuracyThreeKilometers
+        // Indoors the place doesn't matter, but without it iOS stops the app, and the card, once the phone locks.
+        // Since iOS 16.4 anything rougher than 100 meters doesn't count as a reason to go on.
+        places.desiredAccuracy = sport.usesGPS ? kCLLocationAccuracyBest : kCLLocationAccuracyHundredMeters
+        places.distanceFilter = kCLDistanceFilterNone
         places.activityType = sport == .ride ? .otherNavigation : .fitness
         wantsPlace = true
         listen()
         if usesStrap { strap.start() }
     }
-    func standDown() { if !isRunning { wantsPlace = false; places.stopUpdatingLocation(); places.allowsBackgroundLocationUpdates = false } }
+    func standDown() { if !isRunning { wantsPlace = false; places.stopUpdatingLocation(); places.allowsBackgroundLocationUpdates = false; background?.invalidate(); background = nil } }
 
-    func start(_ sport: Sport, _ kind: RunKind, lastSet: Workout.GymSet?) {
+    func start(_ sport: Sport, _ kind: RunKind, aim: Aim?, lastSet: Workout.GymSet?) {
         workout = Workout(sport: sport, start: .now)
         live.sport = sport
         live.kind = sport == .run ? kind : .free
         live.target = live.kind.zone(0)
+        live.aim = aim
+        workout.aim = aim
+        workout.trace = []
+        base = (0, 0); told = 0
         track = Track(); route = []; origin = nil
         beats = (0, 0); split = (0, 0, 0); lapFrom = (0, 0); peak = 0; setAt = nil; stillFor = 0; offFor = 0
         if let lastSet { draft = lastSet }
-        voice.isOn = speaks
         tickedAt = .now
+        run()
+        if live.kind == .intervals { voice.say("Warm up, 8 minutes easy.") }
+    }
+
+    /// Goes on with a workout that was cut off when the app was closed. The clock counts the time in between.
+    func resume(_ old: Workout) {
+        prepare(old.sport)
+        workout = old
+        live.aim = old.aim
+        live.seconds = old.seconds; live.meters = old.meters; live.climb = old.climb; live.calories = old.calories; live.sets = old.sets
+        live.lap = old.laps.count + 1
+        base = (old.meters, old.climb)
+        told = live.aimed.map { $0 >= 1 ? 2 : $0 >= 0.5 ? 1 : 0 } ?? 0
+        track = Track(); origin = nil
+        route = old.route.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
+        let known = old.zones.reduce(0, +)
+        beats = (Double(old.average) * known, known)
+        split = (max(0, old.seconds - old.splits.map(\.seconds).reduce(0, +)), 0, 0)
+        lapFrom = (old.laps.map(\.seconds).reduce(0, +), old.laps.map(\.meters).reduce(0, +))
+        peak = 0; setAt = nil; stillFor = 0; offFor = 0
+        if let s = old.sets.last { draft = s }
+        tickedAt = old.end
+        run()
+    }
+
+    private func run() {
+        voice.isOn = speaks
         isRunning = true
         clock?.invalidate()
         let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
         RunLoop.main.add(t, forMode: .common)
         clock = t
+        tick()
         showCard()
         changed()
-        if live.kind == .intervals { voice.say("Warm up, 8 minutes easy.") }
     }
 
     func finish() -> Workout? {
@@ -128,7 +169,9 @@ import UIKit
         live.sets.append(s)
         peak = 0
         setAt = .now
+        hasRested = false
         live.restedFor = 0
+        live.restFor = rest > 0 ? Double(rest) : nil
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         save()
         sendCard(now: true)
@@ -140,6 +183,7 @@ import UIKit
         guard isRunning else { return }
         let now = Date.now, dt = max(0, now.timeIntervalSince(tickedAt))
         tickedAt = now
+        if dt > 30 { workout.asleep = (workout.asleep ?? 0) + dt }
         live.bpm = usesStrap ? strap.bpm : nil
         live.zone = live.bpm.map { profile.zone($0) }
         if live.sport.usesGPS {
@@ -151,12 +195,21 @@ import UIKit
                 let isStill = stillFor > 6
                 if isStill != live.isAutoPaused { live.isAutoPaused = isStill; live.isPaused = isStill; sendCard(now: true); changed() }
             } else if live.isAutoPaused { live.isAutoPaused = false; live.isPaused = false }
+        } else { live.gps = isForbidden ? .off : .good }
+        if let setAt {
+            let rested = now.timeIntervalSince(setAt)
+            live.restedFor = rested
+            if let all = live.restFor, rested >= all, !hasRested {
+                hasRested = true
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                // Back from a long sleep there is nothing left to say.
+                if rested < all + 20, !live.isPaused { voice.say("Rest is over.") }
+            }
         }
-        if let setAt { live.restedFor = now.timeIntervalSince(setAt) }
         if !live.isPaused {
             live.seconds += dt
             split.seconds += dt
-            live.calories += dt / 60 * (live.bpm.map { Energy.perMinute(bpm: $0, profile: profile) } ?? Energy.perMinute(sport: live.sport, kmh: live.kmh, profile: profile))
+            live.calories += dt / 60 * (live.bpm.map { Energy.perMinute(bpm: $0, profile: profile) } ?? Energy.perMinute(sport: live.sport, kmh: dt > 30 ? live.meters / max(1, live.seconds) * 3.6 : live.kmh, profile: profile))
             if let b = live.bpm, let z = live.zone {
                 beats.sum += Double(b) * dt; beats.count += dt
                 split.sum += Double(b) * dt; split.count += dt
@@ -164,10 +217,21 @@ import UIKit
                 workout.maximum = max(workout.maximum, b)
                 peak = max(peak, b)
             }
+            if let b = live.bpm, now.timeIntervalSince(tracedAt) >= 10 { tracedAt = now; workout.trace = (workout.trace ?? []) + [b] }
             coach(dt)
+            cheer()
         }
         if now.timeIntervalSince(savedAt) > 10 { save() }
         sendCard(now: false)
+    }
+
+    private func cheer() {
+        guard let aim = live.aim, let part = live.aimed else { return }
+        let step = part >= 1 ? 2 : part >= 0.5 ? 1 : 0
+        guard step > told else { return }
+        told = step
+        if step == 2 { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+        voice.say(step == 1 ? "Halfway." : "\(aim.kind == .distance ? "\(aim.value.formatted()) kilometers" : aim.kind == .time ? "\(Int(aim.value)) minutes" : "\(Int(aim.value)) calories") done. Well done.")
     }
 
     private func coach(_ dt: Double) {
@@ -200,12 +264,15 @@ import UIKit
     private func listen() {
         guard [.authorizedWhenInUse, .authorizedAlways].contains(places.authorizationStatus) else { return }
         places.allowsBackgroundLocationUpdates = true
-        places.showsBackgroundLocationIndicator = false
+        places.showsBackgroundLocationIndicator = true
         places.startUpdatingLocation()
+        if background == nil { background = CLBackgroundActivitySession() }
     }
     func locationManagerDidChangeAuthorization(_ m: CLLocationManager) { if wantsPlace { listen() } }
     func locationManager(_ m: CLLocationManager, didFailWithError error: Error) {}
     func locationManager(_ m: CLLocationManager, didUpdateLocations all: [CLLocation]) {
+        // iOS wakes the app for this, so use it: the timer may have been held back.
+        if isRunning, Date.now.timeIntervalSince(tickedAt) > 1.5 { tick() }
         guard live.sport.usesGPS else { return }
         for p in all where p.horizontalAccuracy >= 0 && p.horizontalAccuracy <= 30 && abs(p.timestamp.timeIntervalSinceNow) < 15 {
             fixedAt = .now
@@ -216,8 +283,8 @@ import UIKit
             let counts = track.add(x: (c.longitude - o.longitude) * 111_320 * cos(o.latitude * .pi / 180), y: (c.latitude - o.latitude) * 110_574,
                                    time: p.timestamp.timeIntervalSince1970, accuracy: p.horizontalAccuracy, altitude: p.verticalAccuracy > 0 && p.verticalAccuracy < 12 ? p.altitude : nil,
                                    speed: p.speed >= 0 && p.speedAccuracy >= 0 && p.speedAccuracy < 2 ? p.speed : nil)
-            live.meters = track.meters
-            live.climb = track.climb
+            live.meters = base.meters + track.meters
+            live.climb = base.climb + track.climb
             guard counts else { continue }
             if route.last.map({ CLLocation(latitude: $0.latitude, longitude: $0.longitude).distance(from: p) > 8 }) ?? true {
                 route.append(c)
@@ -231,8 +298,8 @@ import UIKit
         workout.splits.append(.init(seconds: split.seconds, bpm: bpm))
         let n = workout.splits.count
         // On the bike every kilometer would be too much.
-        if live.sport == .run || n % 5 == 0 {
-            voice.say("\(n) kilometer\(n == 1 ? "" : "s"). " + (live.sport == .run ? "\(Self.spoken(split.seconds)). " : "\(Int(live.meters / max(1, live.seconds) * 3.6)) per hour. ") + (bpm > 0 ? "Heart rate \(bpm)." : ""))
+        if live.sport != .ride || n % 5 == 0 {
+            voice.say("\(n) kilometer\(n == 1 ? "" : "s"). " + (live.sport != .ride ? "\(Self.spoken(split.seconds)). " : "\(Int(live.meters / max(1, live.seconds) * 3.6)) per hour. ") + (bpm > 0 ? "Heart rate \(bpm)." : ""))
         }
         split = (0, 0, 0)
     }

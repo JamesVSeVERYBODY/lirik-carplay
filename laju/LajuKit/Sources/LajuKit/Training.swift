@@ -34,8 +34,15 @@ public enum Energy {
         switch sport {
         case .run: met = kmh < 0.8 ? 1.5 : kmh < 6 ? 3.5 : kmh * 1.02  // About 1 kcal for each kilo and kilometer.
         case .ride: met = kmh < 2 ? 1.5 : kmh < 16 ? 4 : kmh < 19 ? 6.8 : kmh < 22.5 ? 8 : kmh < 25.7 ? 10 : 12
-        case .gym: met = 5
-        case .other: met = 5
+        case .walk: met = kmh < 0.8 ? 1.5 : max(2.5, kmh * 0.72)
+        case .hike: met = kmh < 0.8 ? 1.8 : 6
+        case .treadmill, .hiit: met = 8
+        case .spin, .football, .tennis: met = 7
+        case .basketball: met = 6.5
+        case .swim: met = 6
+        case .badminton: met = 5.5
+        case .yoga: met = 2.5
+        case .gym, .other: met = 5
         }
         return met * profile.weight / 60
     }
@@ -79,6 +86,15 @@ public struct Workout: Codable, Equatable, Identifiable {
     public var laps: [Lap] = []  // Only when the button was pressed.
     public var route: [Point] = []
     public var sets: [GymSet] = []
+
+    // Later additions. Workouts from before don't have them.
+    public var trace: [Int]?     // The heart rate, every 10 seconds.
+    public var effort: Int?      // How hard it felt, 1 to 10.
+    public var note: String?
+    public var aim: Aim?
+    public var asleep: Double?   // Seconds that iOS kept the app from running.
+    public var band: Band?
+    public var isBandOnly: Bool?
 
     public init(sport: Sport, start: Date) { self.sport = sport; self.start = start; end = start }
 

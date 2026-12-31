@@ -8,7 +8,11 @@ public struct JSON {
         guard let v = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else { return nil }
         value = v
     }
-    public subscript(key: String) -> JSON { JSON((value as? [String: Any])?[key]) }
+    /// Polar writes some names with a hyphen where the others have an underscore.
+    public subscript(key: String) -> JSON {
+        guard let d = value as? [String: Any] else { return JSON(nil) }
+        return JSON(d[key] ?? d[key.replacingOccurrences(of: "_", with: "-")])
+    }
     public var items: [JSON] { (value as? [Any])?.map { JSON($0) } ?? [] }
     public var fields: [String: JSON] { (value as? [String: Any])?.mapValues { JSON($0) } ?? [:] }
     public var number: Double? { (value as? NSNumber)?.doubleValue ?? (value as? String).flatMap { Double($0) } }
@@ -58,6 +62,8 @@ public enum Show {
         return String(format: "%d:%02d", s / 60, s % 60)
     }
     public static func hours(_ minutes: Int) -> String { String(format: "%dh %02dm", minutes / 60, minutes % 60) }
+    /// 2h 05m, or 45m.
+    public static func short(_ minutes: Int) -> String { minutes >= 60 ? hours(minutes) : "\(minutes)m" }
     public static func km(_ km: Double) -> String { String(format: km < 100 ? "%.2f" : "%.1f", km) }
     /// "PT2H44M10.5S" in seconds.
     public static func seconds(iso text: String) -> Double {
